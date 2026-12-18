@@ -1,0 +1,17 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "win.demistorm.visual_health.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "win.demistorm.visual_health.client.mixin.VisualHealthMixinConfigPlugin",
+  "mixins": [
+  ],
+  "client": [
+    "PhysicsTextureHelperMixin"
+  ],
+  "server": [
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

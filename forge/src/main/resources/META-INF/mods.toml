@@ -8,7 +8,7 @@ modId = "visual_health"
 version = "${version}"
 displayName = "Visual Health"
 displayURL = "https://github.com/demistorm/Visual-Health"
-logoFile = "visualhealth-logo.png"
+logoFile = "vh-logo.png"
 authors = "Halfstorm"
 description = '''
 Add visible damage to hurt mobs!
@@ -20,6 +20,15 @@ Discord: https://discord.gg/7uttzPbTGq
 
 [[mixins]]
 config = "visualhealth.mixins.json"
+
+[[mixins]]
+config = "visualhealth-render.mixins.json"
+
+[[mixins]]
+config = "visualhealth-compat.mixins.json"
+
+[[mixins]]
+config = "visualhealth-compat-render.mixins.json"
 
 [[dependencies.visual_health]]
 modId = "forge"

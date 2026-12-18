@@ -1,123 +1,202 @@
-// Forge module build configuration for VR Swing Sprint
-// This module contains Forge-specific implementations and runtime dependencies
-// All common VR logic is in the common module - this just handles Forge integration
+// Shared build script for the forge branch (invoked once per versioned node)
+// Forge only builds for 1.20.1
 
-plugins {
-    // Shadow plugin for bundling common module
-    id 'com.gradleup.shadow' version '9.4.3'
+apply from: rootProject.file("replacements.gradle")
+
+// Per-version values live in versions/<version>/gradle.properties, fall back to them
+def commonNodeProps = new Properties()
+def commonNodeFile = rootProject.file("versions/${project.name}/gradle.properties")
+if (commonNodeFile.exists()) commonNodeFile.withInputStream { commonNodeProps.load(it) }
+def nodeProp = { String key ->
+    (project.findProperty(key) ?: commonNodeProps.getProperty(key) ?: "").toString()
+}
+def javaVersion = Integer.parseInt(nodeProp("java_version"))
+def commonProject = rootProject.findProject(":${project.name}")
+// Same backend choice as the common node script
+def backend = stonecutter.current.parsed < "1.21.2" ? "render20" : "render26"
+
+apply plugin: "dev.architectury.loom"
+apply plugin: "architectury-plugin"
+apply plugin: "com.gradleup.shadow"
+
+// Create the sourcesJar task early so it can be configured below
+java {
+    withSourcesJar()
 }
 
-// Configure Architectury for this Forge module
+version = "${project.name}-${rootProject.mod_version}"
+group = rootProject.maven_group + ".forge"
+base {
+    archivesName = rootProject.archives_base_name + "-forge"
+}
+
+
 architectury {
     platformSetupLoomIde()
     forge()
 }
 
-// Set loader-specific archive name for better organization
-base {
-    archivesName = rootProject.archives_base_name + "-forge"
+// Access widener processed per node with replacements applied (the era rule sets the namespace header)
+def awSource = rootProject.file("src/main/resources/visualhealth.accesswidener")
+def processedAw = stonecutter.process(awSource, "build/processed/visualhealth.accesswidener")
+// Mixin configs ship from common resources
+def mixinsSources = [
+        ["src/main/resources/visualhealth.mixins.json", "visualhealth.mixins.json"],
+        ["src/main/${backend}/resources/visualhealth-render.mixins.json", "visualhealth-render.mixins.json"],
+        ["src/main/resources/visualhealth-compat.mixins.json", "visualhealth-compat.mixins.json"],
+        ["src/main/${backend}/resources/visualhealth-compat-render.mixins.json", "visualhealth-compat-render.mixins.json"]
+]
+
+// Stonecutter writes these files during configuration only, back them with tasks so consumers
+// get a real ordering edge and deleted outputs regenerate before anything reads them
+def processAw = tasks.register("processAccessWidener") {
+    inputs.file(awSource)
+    outputs.file(processedAw)
+    doLast { stonecutter.process(awSource, "build/processed/visualhealth.accesswidener") }
+}
+def processMixins = tasks.register("processMixinConfig") {
+    inputs.files(mixinsSources.collect { rootProject.file(it[0]) })
+    outputs.files(mixinsSources.collect { file("build/processed/${it[1]}") })
+    doLast {
+        mixinsSources.each { source, name ->
+            stonecutter.process(rootProject.file(source), "build/processed/${name}")
+        }
+    }
+}
+
+tasks.matching { it.name in ["remapJar", "remapSourcesJar", "validateAccessWidener"] }.configureEach {
+    dependsOn processAw
+}
+tasks.matching { it.name == "processResources" }.configureEach {
+    dependsOn processMixins
 }
 
 loom {
-    // Access widener for NativeImage pixel manipulation methods
-    def aw = project(":common").file("src/main/resources/visualhealth.accesswidener")
-    if (aw.exists()) {
-        accessWidenerPath.set(aw)
-    }
+    silentMojangMappingsLicense()
+    accessWidenerPath = processedAw
 
     forge {
         mixinConfig "visualhealth.mixins.json"
+        mixinConfig "visualhealth-render.mixins.json"
+        mixinConfig "visualhealth-compat.mixins.json"
+        mixinConfig "visualhealth-compat-render.mixins.json"
     }
 }
 
 configurations {
-    // Common module configuration
     common
-    shadowCommon // Don't use shadow from the shadow plugin because don't want IDEA to index this
+    shadowCommon
 
-    // Build configuration inheritance
     compileClasspath.extendsFrom common
     runtimeClasspath.extendsFrom common
     developmentForge.extendsFrom common
 }
 
 repositories {
-    // Add repositories to publish here
-    maven { url = "https://cursemaven.com" }
+    mavenLocal()
+    mavenCentral()
+    maven {
+        name = "Modrinth"
+        url = "https://api.modrinth.com/maven"
+    }
 }
 
 dependencies {
-    // Core Forge dependency
-    forge "net.minecraftforge:forge:${rootProject.forge_version}"
+    minecraft "com.mojang:minecraft:${project.name}"
+    mappings loom.layered() {
+        officialMojangMappings()
+    }
 
-    // Common module
-    common(project(path: ":common", configuration: "namedElements")) { transitive = false }
-    shadowCommon(project(path: ":common", configuration: "transformProductionForge")) { transitive = false }
+    forge "net.minecraftforge:forge:${nodeProp('forge_version')}"
 
-    // EMF compat
-    modCompileOnly "maven.modrinth:4I1XuqiY:3.0.11-forge-1.21.11"
+    modImplementation "net.fabricmc:fabric-loader:${nodeProp('fabric_loader_version')}"
 
+    common(project(path: commonProject.path, configuration: "namedElements")) { transitive = false }
+    shadowCommon(project(path: commonProject.path, configuration: "transformProductionForge")) { transitive = false }
 }
 
-
-
-// Process resources and expand version placeholders
 processResources {
     inputs.property "version", project.version
-    inputs.property "minecraft_version", rootProject.minecraft_version
-    inputs.property "forge_version", rootProject.forge_version
+    inputs.property "minecraft_version", project.name
+    inputs.property "forge_version", nodeProp("forge_version")
 
     filesMatching("META-INF/mods.toml") {
-        expand "version": inputs.properties.version,
-                "minecraft_version": inputs.properties.minecraft_version,
-                "forge_version": inputs.properties.forge_version
+        expand "version": project.version,
+                "minecraft_version": project.name,
+                "forge_version": nodeProp("forge_version")
     }
 
     filesMatching("pack.mcmeta") {
-        expand "version": inputs.properties.version
+        expand "version": project.version
     }
+
+    from(processMixins)
 }
 
-// Configure shadow JAR for including common module
+jar {
+    archiveClassifier = "dev"
+}
+
 shadowJar {
     exclude "architectury.common.json"
     configurations = [project.configurations.shadowCommon]
     archiveClassifier = "dev-shadow"
 }
 
-// Remap shadow JAR to proper Forge format
 remapJar {
-    input.set shadowJar.archiveFile
+    input = shadowJar.archiveFile
     atAccessWideners.add loom.accessWidenerPath.get().asFile.name
     dependsOn shadowJar
     archiveClassifier = null
 }
 
-// Configure regular JAR for development
-jar {
-    archiveClassifier = "dev"
-}
-
-// Configure sources JAR to include common module sources
 sourcesJar {
-    def commonSources = project(":common").sourcesJar
+    def commonSources = commonProject.tasks.named("sourcesJar")
     dependsOn commonSources
-    from commonSources.archiveFile.map { zipTree(it) }
+    from(commonSources.flatMap { it.archiveFile }.map { zipTree(it) })
 }
 
-// Configure Java components for publishing
 components.java {
     withVariantsFromConfiguration(project.configurations.shadowRuntimeElements) {
         skip()
     }
 }
 
-// Publishing configuration for Forge builds
-publishing {
-    publications {
-        mavenForge(MavenPublication) {
-            artifactId = rootProject.archives_base_name + "-" + project.name
-            from components.java
+java {
+    def toolchainVersion = nodeProp("toolchain_version") ?: nodeProp("java_version")
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(Integer.parseInt(toolchainVersion))
+    }
+    sourceCompatibility = JavaVersion.toVersion(javaVersion)
+    targetCompatibility = JavaVersion.toVersion(javaVersion)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+    options.release = javaVersion
+}
+
+def buildAndCollect = tasks.register("buildAndCollect", Copy) {
+    group = "build version"
+    description = "Must run through 'build-<version>' or 'buildAll'"
+    from(remapJar.archiveFile)
+    into(rootProject.layout.buildDirectory.dir("dist"))
+    dependsOn("build")
+}
+
+// Hide generated sources and run folders from IDEA search, this only fires during a sync
+// (Stonecutter drives IDE imports through its ideaSyncTask, no Gradle build requests that)
+if (System.getProperty("idea.syncActive") == "true" || gradle.startParameter.taskNames.isEmpty() ||
+        gradle.startParameter.taskNames.any { it.contains("ideaSyncTask") }) {
+    apply plugin: "idea"
+    idea.module.excludeDirs += file("run")
+    afterEvaluate {
+        def keepAuthored = { dirs ->
+            dirs.findAll { !it.absolutePath.replace("\\", "/").contains("build/generated/stonecutter") }
+        }
+        sourceSets.all {
+            java.setSrcDirs(keepAuthored(java.srcDirs))
+            resources.setSrcDirs(keepAuthored(resources.srcDirs))
         }
     }
 }

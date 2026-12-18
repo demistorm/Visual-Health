@@ -1,0 +1,184 @@
+// Version dependent replacements applied by every branch build script
+// Shared source is written in 1.21.11 style, these adapt it for older and newer nodes
+// Legacy backend is the exception
+
+stonecutter {
+    // Rules run forward inside the matching block and backward on every other node
+    // No rule applies inside the target of an active rule (see the sibling rules)
+    // Rules sharing a target must agree on every node
+
+    // Mojang renamed ResourceLocation to Identifier in 1.21.11 (shared source uses the new name)
+    replacements.string(current.parsed < "1.21.11") {
+        replace "Identifier", "ResourceLocation"
+    }
+
+    // ResourceLocation static factories arrived with 1.21.2, 1.20.1 needs constructors
+    // (Patterns use the Identifier form of the shared source, longer spans preempt the generic Identifier swap)
+    replacements.string(current.parsed <= "1.20.1") {
+        replace "Identifier.fromNamespaceAndPath(", "new ResourceLocation("
+    }
+
+    // Same factory calls map straight to ResourceLocation on 1.21.1 (the 1.20.1 reverse targets would otherwise absorb these spans)
+    replacements.string(current.parsed > "1.20.1" && current.parsed < "1.21.11") {
+        replace "Identifier.fromNamespaceAndPath(", "ResourceLocation.fromNamespaceAndPath("
+        replace 'Identifier.withDefaultNamespace("widget/slider_handle")', 'ResourceLocation.withDefaultNamespace("widget/slider_handle")'
+        replace 'Identifier.withDefaultNamespace("widget/slider_handle_highlighted")', 'ResourceLocation.withDefaultNamespace("widget/slider_handle_highlighted")'
+    }
+
+    // tryParse exists on both legacy nodes
+    replacements.string(current.parsed < "1.21.11") {
+        replace "Identifier.tryParse(", "ResourceLocation.tryParse("
+    }
+
+    // Resource list predicates keep the Predicate type before 1.21.11 (sibling of the 26.3 rule)
+    // One block for the whole range (two copies form a cycle and cancel out)
+    replacements.string(current.parsed < "1.21.11") {
+        replace "Predicate<Identifier> predicate", "Predicate<ResourceLocation> predicate"
+    }
+
+    // Access widener namespace header is named on remap era nodes and official on no-remap 26.x
+    replacements.string(current.parsed >= "26.2") {
+        replace "accessWidener   v2 named", "accessWidener   v2 official"
+    }
+
+    // Mixin compatibility level for the oldest version
+    replacements.string(current.parsed <= "1.20.1") {
+        replace "\"compatibilityLevel\": \"JAVA_21\"", "\"compatibilityLevel\": \"JAVA_17\""
+    }
+
+    // NeoForge FML accessors were methods before 1.21.2
+    replacements.string(current.parsed <= "1.21.1") {
+        replace "FMLEnvironment.getDist()", "FMLEnvironment.dist"
+        replace "FMLEnvironment.isProduction()", "FMLEnvironment.production"
+    }
+
+    // Mixin compatibility level for the no-remap era
+    replacements.string(current.parsed >= "26.2") {
+        replace "\"compatibilityLevel\": \"JAVA_21\"", "\"compatibilityLevel\": \"JAVA_25\""
+    }
+
+    // Entity type constants moved to the EntityTypes holder class (EntityType keeps the name)
+    replacements.regex(current.parsed >= "26.2") {
+        replace '\\bEntityType\\.', 'EntityTypes.', '\\bEntityTypes\\.', 'EntityType.'
+    }
+
+    // Light coordinate helper moved classes (import and constant)
+    replacements.string(current.parsed >= "26.2") {
+        replace "import net.minecraft.client.renderer.LightTexture;", "import net.minecraft.util.LightCoordsUtil;"
+        replace "LightTexture.FULL_BRIGHT", "LightCoordsUtil.FULL_BRIGHT"
+    }
+
+    // Camera render state moved to the level package (import and mixin descriptor)
+    replacements.string(current.parsed >= "26.2") {
+        replace "net.minecraft.client.renderer.state.CameraRenderState", "net.minecraft.client.renderer.state.level.CameraRenderState"
+        replace "net/minecraft/client/renderer/state/CameraRenderState", "net/minecraft/client/renderer/state/level/CameraRenderState"
+    }
+
+    // GameRenderer exposes its camera through an accessor
+    replacements.string(current.parsed >= "26.2") {
+        replace "getMainCamera()", "mainCamera()"
+    }
+
+    // Physics Mod blockify takes the client level (compat mixin and compile time stub)
+    replacements.string(current.parsed >= "26.2") {
+        replace 'blockifyEntity(Level level, ', 'blockifyEntity(ClientLevel level, '
+        replace 'visualhealth$beforeBlockify(Level level, ', 'visualhealth$beforeBlockify(ClientLevel level, '
+        replace 'visualhealth$afterBlockify(Level level, ', 'visualhealth$afterBlockify(ClientLevel level, '
+    }
+
+    // GUI render state extraction rework (full spans only)
+    replacements.string(current.parsed >= "26.2") {
+        replace "import net.minecraft.client.gui.GuiGraphics;", "import net.minecraft.client.gui.GuiGraphicsExtractor;"
+        replace "public void render(GuiGraphics ", "public void extractRenderState(GuiGraphicsExtractor "
+        replace "public void renderContent(GuiGraphics ", "public void extractContent(GuiGraphicsExtractor "
+        replace "private void renderEntry(GuiGraphics ", "private void renderEntry(GuiGraphicsExtractor "
+        replace "renderWidget(GuiGraphics ", "extractWidgetRenderState(GuiGraphicsExtractor "
+        replace "(GuiGraphics graphics", "(GuiGraphicsExtractor graphics"
+        replace ".render(context, mouseX, mouseY, ", ".extractRenderState(context, mouseX, mouseY, "
+        replace ".render(graphics, mouseX, mouseY, ", ".extractRenderState(graphics, mouseX, mouseY, "
+        replace ".setScreen(", ".gui.setScreen("
+        replace ".drawCenteredString(", ".centeredText("
+        replace ".drawString(", ".text("
+    }
+
+    // GpuTextureView moved to the renderpearl api
+    replacements.string(current.parsed >= "26.3") {
+        replace "com.mojang.blaze3d.textures.GpuTextureView", "com.mojang.renderpearl.api.textures.GpuTextureView"
+    }
+
+    // submitModel dropped its trailing outline model parameter
+    replacements.string(current.parsed >= "26.3") {
+        replace "-1, null, 0, null)", "-1, null, 0)"
+    }
+
+    // Resource list predicates take the resource manager's selector type
+    replacements.string(current.parsed >= "26.3") {
+        replace "Predicate<Identifier> predicate", "ResourceManager.Selector predicate"
+    }
+
+    // NativeImage ABGR pixel methods have other names
+    replacements.string(current.parsed <= "1.21.1") {
+        replace ".getPixel(", ".getPixelRGBA("
+        replace ".setPixel(", ".setPixelRGBA("
+    }
+
+    // DynamicTexture took no name supplier
+    replacements.string(current.parsed <= "1.21.1") {
+        replace "new DynamicTexture(dynamicTextureId::toString, canvas)", "new DynamicTexture(canvas)"
+    }
+
+    // AbstractVillager lived directly in the npc package
+    replacements.string(current.parsed <= "1.21.1") {
+        replace "import net.minecraft.world.entity.npc.villager.AbstractVillager;", "import net.minecraft.world.entity.npc.AbstractVillager;"
+    }
+
+    // GuiGraphics.blitSprite took no pipeline
+    replacements.string(current.parsed <= "1.21.1") {
+        replace "blitSprite(RenderPipelines.GUI_TEXTURED, ", "blitSprite("
+    }
+
+    // GuiGraphics.renderBackground has no coordinates on 1.20.1
+    replacements.string(current.parsed <= "1.20.1") {
+        replace "renderBackground(context, mouseX, mouseY, delta)", "renderBackground(context)"
+        replace "renderBackground(graphics, mouseX, mouseY, delta)", "renderBackground(graphics)"
+    }
+
+    // Selection list passes the bottom limit and exposes y0 instead of getY()
+    replacements.string(current.parsed <= "1.20.1") {
+        include "**/ColorOverridesScreen.java"
+        replace "super(client, width, bottom - y, y, WIDGET_HEIGHT + 4);", "super(client, width, bottom - y, y, bottom, WIDGET_HEIGHT + 4);"
+        replace "return getY();", "return y0;"
+    }
+
+    // Default namespaced locations need the two argument constructor (literal rules on purpose)
+    replacements.string(current.parsed <= "1.20.1") {
+        replace 'Identifier.withDefaultNamespace("widget/slider_handle")', 'new ResourceLocation("minecraft", "widget/slider_handle")'
+        replace 'Identifier.withDefaultNamespace("widget/slider_handle_highlighted")', 'new ResourceLocation("minecraft", "widget/slider_handle_highlighted")'
+    }
+
+    // Trident detection by item (tag has another name on 1.20.1)
+    replacements.string(current.parsed <= "1.20.1") {
+        replace "weapon.is(ItemTags.TRIDENT_ENCHANTABLE)", "weapon.is(Items.TRIDENT)"
+    }
+
+    // Scoped to backend files (include matches the path inside a source root)
+    // Same target as the shared-source rule on purpose
+    replacements.string(current.parsed <= "1.20.1") {
+        include "**/DamageOverlayLayer.java", "**/EnderDragonRendererMixin.java"
+        include "**/GameTextures.java", "**/TextureCacheCompat.java"
+        replace "ResourceLocation.fromNamespaceAndPath(", "new ResourceLocation("
+    }
+
+    replacements.string(current.parsed <= "1.20.1") {
+        include "**/EnderDragonRendererMixin.java"
+        replace 'ResourceLocation.withDefaultNamespace("textures/entity/enderdragon/dragon.png")', 'new ResourceLocation("textures/entity/enderdragon/dragon.png")'
+        replace "LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)", "LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1.0f, 1.0f, 1.0f, 1.0f)"
+    }
+
+    // Model.renderToBuffer takes the tint on 1.20.1
+    replacements.string(current.parsed <= "1.20.1") {
+        include "**/DamageOverlayLayer.java"
+        replace "renderToBuffer(poseStack, vertexConsumer, finalPackedLight, overlay)", "renderToBuffer(poseStack, vertexConsumer, finalPackedLight, overlay, 1.0f, 1.0f, 1.0f, 1.0f)"
+        replace "renderToBuffer(poseStack, vertexConsumer, packedLight, overlay)", "renderToBuffer(poseStack, vertexConsumer, packedLight, overlay, 1.0f, 1.0f, 1.0f, 1.0f)"
+    }
+}

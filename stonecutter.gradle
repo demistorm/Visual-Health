@@ -1,0 +1,107 @@
+// Stonecutter controller, also acts as the root project build script
+// Version switching is done with "Set active project to <version>" tasks,
+// run "Reset active project" before committing so diffs stay clean
+
+plugins {
+    id "dev.kikugie.stonecutter"
+    // Both plugin ids share the same underlying artifact, each era applies the matching one
+    id "dev.architectury.loom" version "1.17.495" apply false
+    id "dev.architectury.loom-no-remap" version "1.17.495" apply false
+    id "architectury-plugin" version "3.5-SNAPSHOT" apply false
+    id "com.gradleup.shadow" version "9.4.3" apply false
+}
+
+stonecutter.active "1.21.11" /* [SC] DO NOT EDIT */
+
+// Collect the final jar of every loader node into build/dist
+def loaderNodePaths = [:]
+stonecutter.tree.getBranches().each { branch ->
+    def branchName = branch.getId()
+    if (branchName.isEmpty()) return
+    branch.getNodes().each { node ->
+        def mcVersion = node.getMetadata().getVersion()
+        loaderNodePaths.put(mcVersion, loaderNodePaths.getOrDefault(mcVersion, []))
+        loaderNodePaths[mcVersion] << ":${branchName}:${mcVersion}:buildAndCollect"
+    }
+}
+
+loaderNodePaths.each { mcVersion, paths ->
+    tasks.register("build-${mcVersion}") {
+        group = "build version"
+        description = "Builds every loader for Minecraft ${mcVersion} into build/dist"
+        dependsOn paths
+    }
+}
+
+tasks.register("buildAll") {
+    group = "build version"
+    description = "Builds every loader for every Minecraft version into build/dist"
+    dependsOn loaderNodePaths.values().flatten()
+}
+
+def nodeCleans = []
+stonecutter.tree.getBranches().each { branch ->
+    def prefix = branch.getId().isEmpty() ? "" : ":${branch.getId()}"
+    branch.getNodes().each { node ->
+        nodeCleans << "${prefix}:${node.getMetadata().getVersion()}:clean"
+    }
+}
+tasks.register("clean") {
+    group = "build version"
+    description = "Cleans every node build and the collected dist output"
+    dependsOn nodeCleans
+    doLast { rootProject.delete(rootProject.layout.buildDirectory) }
+}
+
+// Quick compile-only check across every node (no jars/remaps), use for the version fix loop
+def compileTasks = []
+stonecutter.tree.getBranches().each { branch ->
+    def prefix = branch.getId().isEmpty() ? "" : ":${branch.getId()}"
+    branch.getNodes().each { node ->
+        compileTasks << "${prefix}:${node.getMetadata().getVersion()}:compileJava"
+    }
+}
+
+tasks.register("compileAll") {
+    group = "build version"
+    description = "Compiles every node without building jars"
+    dependsOn compileTasks
+}
+
+// The architectury transformer keeps shared classpath state per daemon, concurrent transform
+// tasks of different version nodes mix eras and fail with TypeNotPresentException, chain them
+// (Every task must run after all earlier ones, ordering between neighbours alone does not
+// carry over when skipped neighbours drop out of the task graph)
+gradle.projectsEvaluated {
+    def transforms = []
+    stonecutter.tree.getBranches().each { branch ->
+        if (!branch.getId().isEmpty()) return
+        branch.getNodes().each { node ->
+            def nodeProject = rootProject.findProject(":${node.getMetadata().getVersion()}")
+            if (nodeProject == null) return
+            ["transformProductionFabric", "transformProductionForge", "transformProductionNeoForge"].each { name ->
+                def transformTask = nodeProject.tasks.findByName(name)
+                if (transformTask != null) transforms << transformTask
+            }
+        }
+    }
+    transforms.eachWithIndex { transformTask, i ->
+        if (i > 0) transformTask.mustRunAfter(transforms[0..<i])
+    }
+}
+
+// Fresh run dirs get an options.txt without onboarding screens
+gradle.projectsEvaluated {
+    rootProject.allprojects { node ->
+        node.tasks.matching { it.name == "runClient" }.configureEach { task ->
+            task.doFirst {
+                def runDir = node.file("run")
+                runDir.mkdirs()
+                def opts = new File(runDir, "options.txt")
+                if (!opts.exists()) {
+                    opts.text = "onboardAccessibility:false\nskipMultiplayerWarning:true\n"
+                }
+            }
+        }
+    }
+}

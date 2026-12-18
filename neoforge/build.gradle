@@ -1,119 +1,245 @@
-// NeoForge module build configuration for VR Swing Sprint
-// This module contains NeoForge-specific implementations and runtime dependencies
-// All common VR logic is in the common module - this just handles NeoForge integration
+// Shared build script for the neoforge branch (invoked once per versioned node)
+// 1.21.1 and 1.21.11 are remapped, 26.2 and 26.3 use no-remap
 
-plugins {
-    // Shadow plugin for bundling common module
-    id 'com.gradleup.shadow' version '9.4.3'
+apply from: rootProject.file("replacements.gradle")
+
+// Per-version values live in versions/<version>/gradle.properties, fall back to them
+def commonNodeProps = new Properties()
+def commonNodeFile = rootProject.file("versions/${project.name}/gradle.properties")
+if (commonNodeFile.exists()) commonNodeFile.withInputStream { commonNodeProps.load(it) }
+def nodeProp = { String key ->
+    (project.findProperty(key) ?: commonNodeProps.getProperty(key) ?: "").toString()
+}
+def noRemap = nodeProp("no_remap").toBoolean()
+def javaVersion = Integer.parseInt(nodeProp("java_version"))
+// Minecraft dependency range for neoforge.mods.toml, remap era pins the exact version
+def minecraftDep = noRemap ? "[${project.name},)" : "[${project.name}]"
+def commonProject = rootProject.findProject(":${project.name}")
+// Same backend choice as the common node script
+def backend = stonecutter.current.parsed < "1.21.2" ? "render20" : "render26"
+
+apply plugin: noRemap ? "dev.architectury.loom-no-remap" : "dev.architectury.loom"
+apply plugin: "architectury-plugin"
+apply plugin: "com.gradleup.shadow"
+
+// Create the sourcesJar task early so it can be configured below
+java {
+    withSourcesJar()
 }
 
-// Configure Architectury for this NeoForge module
-architectury {
-    platformSetupLoomIde()
-    forge()
-}
-
-// Set loader-specific archive name for better organization
+version = "${project.name}-${rootProject.mod_version}"
+group = rootProject.maven_group + ".neoforge"
 base {
     archivesName = rootProject.archives_base_name + "-neoforge"
 }
 
-repositories {
-    maven {
-        url = "https://maven.neoforged.net/releases/"
+
+architectury {
+    platformSetupLoomIde()
+    neoForge()
+}
+
+// Access widener processed per node with replacements applied (the era rule sets the namespace header)
+def awSource = rootProject.file("src/main/resources/visualhealth.accesswidener")
+def processedAw = stonecutter.process(awSource, "build/processed/visualhealth.accesswidener")
+// Mixin configs ship from common resources
+def mixinsSources = [
+        ["src/main/resources/visualhealth.mixins.json", "visualhealth.mixins.json"],
+        ["src/main/${backend}/resources/visualhealth-render.mixins.json", "visualhealth-render.mixins.json"],
+        ["src/main/resources/visualhealth-compat.mixins.json", "visualhealth-compat.mixins.json"],
+        ["src/main/${backend}/resources/visualhealth-compat-render.mixins.json", "visualhealth-compat-render.mixins.json"]
+]
+
+// Stonecutter writes these files during configuration only, back them with tasks so consumers
+// get a real ordering edge and deleted outputs regenerate before anything reads them
+def processAw = tasks.register("processAccessWidener") {
+    inputs.file(awSource)
+    outputs.file(processedAw)
+    doLast { stonecutter.process(awSource, "build/processed/visualhealth.accesswidener") }
+}
+def processMixins = tasks.register("processMixinConfig") {
+    inputs.files(mixinsSources.collect { rootProject.file(it[0]) })
+    outputs.files(mixinsSources.collect { file("build/processed/${it[1]}") })
+    doLast {
+        mixinsSources.each { source, name ->
+            stonecutter.process(rootProject.file(source), "build/processed/${name}")
+        }
     }
 }
 
-// Loom configuration for the NeoForge module
 loom {
-    // Access widener for NativeImage pixel manipulation methods
-    def aw = project(":common").file("src/main/resources/visualhealth.accesswidener")
-    if (aw.exists()) {
-        accessWidenerPath.set(aw)
+    silentMojangMappingsLicense()
+    accessWidenerPath = processedAw
+
+    neoForge {
+        // Node-local access transformers are picked up from resources inconsistently, register explicitly
+        def at = file("src/main/resources/META-INF/accesstransformer.cfg")
+        if (at.exists()) accessTransformer(at)
     }
+}
+
+tasks.matching { it.name in ["remapJar", "remapSourcesJar", "validateAccessWidener"] }.configureEach {
+    dependsOn processAw
+}
+tasks.matching { it.name == "processResources" }.configureEach {
+    dependsOn processMixins
 }
 
 configurations {
-    // Common module configuration
     common
-    shadowCommon // Don't use shadow from the shadow plugin because we don't want IDEA to index this
+    shadowCommon
 
-    // Build configuration inheritance
     compileClasspath.extendsFrom common
     runtimeClasspath.extendsFrom common
     developmentNeoForge.extendsFrom common
 }
 
-dependencies {
-    // Core NeoForge dependency
-    neoForge "net.neoforged:neoforge:${rootProject.neoforge_version}"
-
-    // Include the common module with all our shared VR logic
-    common(project(path: ":common", configuration: "namedElements")) { transitive = false }
-    shadowCommon(project(path: ":common", configuration: "transformProductionNeoForge")) { transitive = false }
+repositories {
+    mavenLocal()
+    mavenCentral()
+    maven {
+        name = "Modrinth"
+        url = "https://api.modrinth.com/maven"
+    }
+    maven {
+        name = "NeoForge"
+        url = "https://maven.neoforged.net/releases/"
+    }
 }
 
-// Process resources and expand version placeholders
+dependencies {
+    minecraft "com.mojang:minecraft:${project.name}"
+
+    if (!noRemap) {
+        mappings loom.layered() {
+            officialMojangMappings()
+        }
+    }
+
+    neoForge "net.neoforged:neoforge:${nodeProp('neoforge_version')}"
+
+    // No Fabric Loader on purpose (NeoForge 21.1 warns about the loader jar)
+
+    // Include the common module with all shared logic
+    if (noRemap) {
+        common(commonProject) { transitive = false }
+    } else {
+        common(project(path: commonProject.path, configuration: "namedElements")) { transitive = false }
+    }
+    shadowCommon(project(path: commonProject.path, configuration: "transformProductionNeoForge")) { transitive = false }
+}
+
 processResources {
     inputs.property "version", project.version
-    inputs.property "minecraft_version", rootProject.minecraft_version
-    inputs.property "neoforge_version", rootProject.neoforge_version
+    inputs.property "minecraft_version", project.name
+    inputs.property "neoforge_version", nodeProp("neoforge_version")
+    inputs.property "minecraft_dep", minecraftDep
 
     filesMatching("META-INF/neoforge.mods.toml") {
-        expand "version": inputs.properties.version,
-                "minecraft_version": inputs.properties.minecraft_version,
-                "neoforge_version": inputs.properties.neoforge_version
+        expand "version": project.version,
+                "minecraft_version": project.name,
+                "neoforge_version": nodeProp("neoforge_version"),
+                "minecraft_dep": minecraftDep
     }
 
     filesMatching("pack.mcmeta") {
-        expand "version": inputs.properties.version
+        expand "version": project.version
+    }
+
+    from(processMixins)
+}
+
+if (noRemap) {
+    jar {
+        archiveClassifier = "raw"
+    }
+
+    shadowJar {
+        dependsOn jar
+        exclude "architectury.common.json"
+        mainSpec.sourcePaths.clear()
+        from(zipTree(jar.archiveFile))
+        configurations = [project.configurations.shadowCommon]
+        archiveClassifier = null
+    }
+
+    configurations {
+        apiElements {
+            outgoing.artifacts.clear()
+            outgoing.artifact(shadowJar)
+        }
+        runtimeElements {
+            outgoing.artifacts.clear()
+            outgoing.artifact(shadowJar)
+        }
+    }
+} else {
+    jar {
+        archiveClassifier = "dev"
+    }
+
+    shadowJar {
+        exclude "architectury.common.json"
+        configurations = [project.configurations.shadowCommon]
+        archiveClassifier = "dev-shadow"
+    }
+
+    remapJar {
+        input = shadowJar.archiveFile
+        atAccessWideners.add loom.accessWidenerPath.get().asFile.name
+        dependsOn shadowJar
+        archiveClassifier = null
     }
 }
 
-// Configure shadow JAR for including common module
-shadowJar {
-    exclude "architectury.common.json"
-    configurations = [project.configurations.shadowCommon]
-    archiveClassifier = "dev-shadow"
-}
-
-// Remap shadow JAR to proper NeoForge format
-remapJar {
-    input.set shadowJar.archiveFile
-    atAccessWideners.add loom.accessWidenerPath.get().asFile.name
-    dependsOn shadowJar
-    archiveClassifier = null
-}
-
-// Configure regular JAR for development
-jar {
-    archiveClassifier = "dev"
-}
-
-// Configure sources JAR to include common module sources
 sourcesJar {
-    def commonSources = project(":common").sourcesJar
+    def commonSources = commonProject.tasks.named("sourcesJar")
     dependsOn commonSources
-    from commonSources.archiveFile.map { zipTree(it) }
+    from(commonSources.flatMap { it.archiveFile }.map { zipTree(it) })
 }
 
-// Configure Java components for publishing
 components.java {
     withVariantsFromConfiguration(project.configurations.shadowRuntimeElements) {
         skip()
     }
 }
 
-// Publishing configuration for NeoForge builds
-publishing {
-    publications {
-        mavenNeoForge(MavenPublication) {
-            artifactId = rootProject.archives_base_name + "-" + project.name
-            from components.java
-        }
+java {
+    def toolchainVersion = nodeProp("toolchain_version") ?: nodeProp("java_version")
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(Integer.parseInt(toolchainVersion))
     }
+    sourceCompatibility = JavaVersion.toVersion(javaVersion)
+    targetCompatibility = JavaVersion.toVersion(javaVersion)
+}
 
-    repositories {
-        // Add repositories to publish to here
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+    options.release = javaVersion
+}
+
+def buildAndCollect = tasks.register("buildAndCollect", Copy) {
+    group = "build version"
+    description = "Must run through 'build-<version>' or 'buildAll'"
+    def finalJar = noRemap ? shadowJar.archiveFile : remapJar.archiveFile
+    from(finalJar)
+    into(rootProject.layout.buildDirectory.dir("dist"))
+    dependsOn("build")
+}
+
+// Hide generated sources and run folders from IDEA search, this only fires during a sync
+// (Stonecutter drives IDE imports through its ideaSyncTask, no Gradle build requests that)
+if (System.getProperty("idea.syncActive") == "true" || gradle.startParameter.taskNames.isEmpty() ||
+        gradle.startParameter.taskNames.any { it.contains("ideaSyncTask") }) {
+    apply plugin: "idea"
+    idea.module.excludeDirs += file("run")
+    afterEvaluate {
+        def keepAuthored = { dirs ->
+            dirs.findAll { !it.absolutePath.replace("\\", "/").contains("build/generated/stonecutter") }
+        }
+        sourceSets.all {
+            java.setSrcDirs(keepAuthored(java.srcDirs))
+            resources.setSrcDirs(keepAuthored(resources.srcDirs))
+        }
     }
 }

@@ -28,12 +28,15 @@
 	},
 	"depends": {
 		"fabricloader": ">=${fabric_loader_version}",
-		"minecraft": "${minecraft_version}",
-		"java": ">=21",
+		"minecraft": "${minecraft_dep}",
+		"java": "${java_dep}",
 		"fabric-api": "*"
 	},
 	"mixins": [
-		"visualhealth.mixins.json"
+		"visualhealth.mixins.json",
+		"visualhealth-render.mixins.json",
+		"visualhealth-compat.mixins.json",
+		"visualhealth-compat-render.mixins.json"
 	],
 	"accessWidener": "visualhealth.accesswidener",
 	"suggests": {

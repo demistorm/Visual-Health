@@ -1,0 +1,85 @@
+accessWidener   v2 named
+
+# Access widener for Visual Health mod
+
+# Make EntityRenderDispatcher renderers map accessible
+# Required to register damage overlay layers to all entity renderers
+accessible field net/minecraft/client/renderer/entity/EntityRenderDispatcher renderers Ljava/util/Map;
+
+# Make EntityRenderDispatcher playerRenderers map accessible
+# Required to register damage overlay layers to player skin renderers
+accessible field net/minecraft/client/renderer/entity/EntityRenderDispatcher playerRenderers Ljava/util/Map;
+
+# Make LivingEntityRenderer layers field accessible
+# Required to add damage overlay layer to entity renderers
+accessible field net/minecraft/client/renderer/entity/LivingEntityRenderer layers Ljava/util/List;
+
+#? if <1.21.2 {
+## Make sprite field accessible in SpriteCoordinateExpander
+## Required to extract texture being rendered (for applying damage textures)
+#accessible field net/minecraft/client/renderer/SpriteCoordinateExpander sprite Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;
+#
+## CompositeRenderType class - package -> public
+## Required for instanceof checks and casts in RenderTypeHelper
+#accessible class net/minecraft/client/renderer/RenderType$CompositeRenderType
+#
+## CompositeRenderType.state() - protected -> public
+## Required to extract texture from render types
+#accessible method net/minecraft/client/renderer/RenderType$CompositeRenderType state ()Lnet/minecraft/client/renderer/RenderType$CompositeState;
+#
+## CompositeRenderType constructor - package -> public
+## Required to create new CompositeRenderType with cloned state
+#accessible method net/minecraft/client/renderer/RenderType$CompositeRenderType <init> (Ljava/lang/String;Lcom/mojang/blaze3d/vertex/VertexFormat;Lcom/mojang/blaze3d/vertex/VertexFormat$Mode;IZZLnet/minecraft/client/renderer/RenderType$CompositeState;)V
+#
+## CompositeState fields - required to clone render type state with only texture changed
+#accessible field net/minecraft/client/renderer/RenderType$CompositeState textureState Lnet/minecraft/client/renderer/RenderStateShard$EmptyTextureStateShard;
+#accessible field net/minecraft/client/renderer/RenderType$CompositeState shaderState Lnet/minecraft/client/renderer/RenderStateShard$ShaderStateShard;
+#accessible field net/minecraft/client/renderer/RenderType$CompositeState transparencyState Lnet/minecraft/client/renderer/RenderStateShard$TransparencyStateShard;
+#accessible field net/minecraft/client/renderer/RenderType$CompositeState depthTestState Lnet/minecraft/client/renderer/RenderStateShard$DepthTestStateShard;
+#accessible field net/minecraft/client/renderer/RenderType$CompositeState cullState Lnet/minecraft/client/renderer/RenderStateShard$CullStateShard;
+#accessible field net/minecraft/client/renderer/RenderType$CompositeState lightmapState Lnet/minecraft/client/renderer/RenderStateShard$LightmapStateShard;
+#accessible field net/minecraft/client/renderer/RenderType$CompositeState overlayState Lnet/minecraft/client/renderer/RenderStateShard$OverlayStateShard;
+#accessible field net/minecraft/client/renderer/RenderType$CompositeState layeringState Lnet/minecraft/client/renderer/RenderStateShard$LayeringStateShard;
+#accessible field net/minecraft/client/renderer/RenderType$CompositeState outputState Lnet/minecraft/client/renderer/RenderStateShard$OutputStateShard;
+#accessible field net/minecraft/client/renderer/RenderType$CompositeState texturingState Lnet/minecraft/client/renderer/RenderStateShard$TexturingStateShard;
+#accessible field net/minecraft/client/renderer/RenderType$CompositeState writeMaskState Lnet/minecraft/client/renderer/RenderStateShard$WriteMaskStateShard;
+#accessible field net/minecraft/client/renderer/RenderType$CompositeState lineState Lnet/minecraft/client/renderer/RenderStateShard$LineStateShard;
+#accessible field net/minecraft/client/renderer/RenderType$CompositeState colorLogicState Lnet/minecraft/client/renderer/RenderStateShard$ColorLogicStateShard;
+#accessible field net/minecraft/client/renderer/RenderType$CompositeState outlineProperty Lnet/minecraft/client/renderer/RenderType$OutlineProperty;
+#
+## TextureStateShard fields - required to preserve blur/mipmap when cloning
+#accessible field net/minecraft/client/renderer/RenderStateShard$TextureStateShard texture Ljava/util/Optional;
+#accessible field net/minecraft/client/renderer/RenderStateShard$TextureStateShard blur Z
+#accessible field net/minecraft/client/renderer/RenderStateShard$TextureStateShard mipmap Z
+#
+## RenderStateShard.name - protected -> public
+#accessible field net/minecraft/client/renderer/RenderStateShard name Ljava/lang/String;
+#
+## RenderStateShard inner classes
+#accessible class net/minecraft/client/renderer/RenderStateShard$EmptyTextureStateShard
+#accessible class net/minecraft/client/renderer/RenderStateShard$TextureStateShard
+#
+## HttpTexture.file - required to read player skin PNG from disk cache
+#accessible field net/minecraft/client/renderer/texture/HttpTexture file Ljava/io/File;
+#?}
+
+#? if >=1.21.11 {
+# RenderType — access state for texture extraction and name for cloning
+accessible field net/minecraft/client/renderer/rendertype/RenderType state Lnet/minecraft/client/renderer/rendertype/RenderSetup;
+accessible field net/minecraft/client/renderer/rendertype/RenderType name Ljava/lang/String;
+accessible method net/minecraft/client/renderer/rendertype/RenderType create (Ljava/lang/String;Lnet/minecraft/client/renderer/rendertype/RenderSetup;)Lnet/minecraft/client/renderer/rendertype/RenderType;
+
+# RenderSetup — access fields for render type cloning
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup textures Ljava/util/Map;
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup textureTransform Lnet/minecraft/client/renderer/rendertype/TextureTransform;
+#? if <26.3 {
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup outputTarget Lnet/minecraft/client/renderer/rendertype/OutputTarget;
+#?}
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup outlineProperty Lnet/minecraft/client/renderer/rendertype/RenderSetup$OutlineProperty;
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup useLightmap Z
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup useOverlay Z
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup layeringTransform Lnet/minecraft/client/renderer/rendertype/LayeringTransform;
+
+# TextureBinding record — access for texture extraction
+accessible class net/minecraft/client/renderer/rendertype/RenderSetup$TextureBinding
+#?}

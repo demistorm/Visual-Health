@@ -9,6 +9,7 @@ version = "${version}"
 displayName = "Visual Health"
 displayURL = "https://github.com/demistorm/Visual-Health"
 logoFile = "vh-logo.png"
+iconFile = "vh-logo.png"
 authors = "Halfstorm"
 description = '''
 Add visible damage to hurt mobs!
@@ -21,6 +22,15 @@ Discord: https://discord.gg/7uttzPbTGq
 [[mixins]]
 config = "visualhealth.mixins.json"
 
+[[mixins]]
+config = "visualhealth-render.mixins.json"
+
+[[mixins]]
+config = "visualhealth-compat.mixins.json"
+
+[[mixins]]
+config = "visualhealth-compat-render.mixins.json"
+
 [[dependencies.visual_health]]
 modId = "neoforge"
 mandatory = true
@@ -31,6 +41,6 @@ side = "CLIENT"
 [[dependencies.visual_health]]
 modId = "minecraft"
 mandatory = true
-versionRange = "[${minecraft_version}]"
+versionRange = "${minecraft_dep}"
 ordering = "NONE"
 side = "CLIENT"
