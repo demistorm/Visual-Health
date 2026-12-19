@@ -240,12 +240,19 @@ public class ColorOverridesScreen extends Screen {
         //? if <1.21.2 {
         /*renderBackground(context, mouseX, mouseY, delta);
         *///?}
+        //? if 1.20.1 {
+        /*if (overrideList != null) {
+            overrideList.render(context, mouseX, mouseY, delta);
+        }
+        *///?}
         //? if <26.2 {
         super.render(context, mouseX, mouseY, delta);
         //?}
+        //? if >1.20.1 {
         if (overrideList != null) {
             overrideList.render(context, mouseX, mouseY, delta);
         }
+        //?}
         //? if >=26.2 {
         /*super.render(context, mouseX, mouseY, delta);
         *///?}
@@ -264,11 +271,25 @@ public class ColorOverridesScreen extends Screen {
 
         public OverrideListWidget(Minecraft client, int width, int y, int bottom) {
             super(client, width, bottom - y, y, WIDGET_HEIGHT + 4);
+            //? if 1.20.1 {
+            /*setRenderBackground(false);
+            setRenderTopAndBottom(false);
+            *///?}
         }
 
         public int getTopY() {
             return getY();
         }
+
+        //? if 1.20.1 {
+        /*@Override
+        protected void renderBackground(GuiGraphics context) {
+            context.fillGradient(x0, y0, x1, y1, 0x70000000, 0x70000000);
+            context.fillGradient(x0, y0 - 2, x1, y0, 0x33FFFFFF, 0xBF000000);
+            context.fillGradient(x0, y1, x1, y1 + 2, 0xBF000000, 0x33FFFFFF);
+        }
+
+        *///?}
 
         //? if <1.21.2 {
         /*@Override

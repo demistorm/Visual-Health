@@ -162,7 +162,9 @@ public class ColorPickerScreen extends Screen {
         //? if <1.21.2 {
         /*renderBackground(graphics, mouseX, mouseY, delta);
         *///?}
+        //? if >1.20.1 {
         super.render(graphics, mouseX, mouseY, delta);
+        //?}
 
         graphics.drawCenteredString(font, title, width / 2, 10, 0xFFFFFFFF);
 
@@ -183,6 +185,9 @@ public class ColorPickerScreen extends Screen {
         y += font.lineHeight + LABEL_GAP;
         int currentRgb = Color.HSBtoRGB(hue, saturation, brightness);
         drawColorPreview(graphics, previewX, y, 0xFF000000 | (currentRgb & 0xFFFFFFFF));
+        //? if 1.20.1 {
+        /*super.render(graphics, mouseX, mouseY, delta);
+        *///?}
     }
 
     private void drawCenteredLabel(GuiGraphics graphics, String text, int rightX, int columnWidth, int y) {
