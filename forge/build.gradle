@@ -11,6 +11,15 @@ def nodeProp = { String key ->
     (project.findProperty(key) ?: commonNodeProps.getProperty(key) ?: "").toString()
 }
 def javaVersion = Integer.parseInt(nodeProp("java_version"))
+// Compat mods for dev runs (picked by marker tasks ("runClient physics corpse") or -Pcompat=physics,corpse), none by default
+def markerTask = { String name -> gradle.startParameter.taskNames.any { it == name || it.endsWith(":$name") } }
+def compatMods = (((findProperty("compat") ?: "").toString().split("[,\\s]+") as List).findAll { !it.isEmpty() } +
+        ["physics", "corpse"].findAll { markerTask(it) }).unique()
+// Every node is configured on each run, so only the launched node reports what it left out
+def launched = gradle.startParameter.taskNames.any { it == project.path || it.startsWith("${project.path}:") }
+compatMods.findAll { !(it in ["physics", "corpse"]) && launched }.each {
+    logger.warn("Unknown compat mod '{}', pick physics or corpse", it)
+}
 def commonProject = rootProject.findProject(":${project.name}")
 // Same backend choice as the common node script
 def backend = stonecutter.current.parsed < "1.21.2" ? "render20" : "render26"
@@ -110,6 +119,19 @@ dependencies {
     forge "net.minecraftforge:forge:${nodeProp('forge_version')}"
 
     modImplementation "net.fabricmc:fabric-loader:${nodeProp('fabric_loader_version')}"
+
+    // ImmediatelyFast, Oculus and Embeddium in dev runs
+    modLocalRuntime "maven.modrinth:immediatelyfast:${nodeProp('immediatelyfast_version')}-forge"
+    modLocalRuntime "maven.modrinth:oculus:${nodeProp('oculus_version')}"
+    modLocalRuntime "maven.modrinth:embeddium:${nodeProp('embeddium_version')}"
+
+    // Physics Mod (same version number on every loader, so the property holds the Modrinth version id)
+    if ("physics" in compatMods) {
+        modLocalRuntime "maven.modrinth:physicsmod:${nodeProp('physicsmod_version_forge')}"
+    }
+    if ("corpse" in compatMods) {
+        modLocalRuntime "maven.modrinth:corpse:${nodeProp('corpse_version_forge')}"
+    }
 
     common(project(path: commonProject.path, configuration: "namedElements")) { transitive = false }
     shadowCommon(project(path: commonProject.path, configuration: "transformProductionForge")) { transitive = false }

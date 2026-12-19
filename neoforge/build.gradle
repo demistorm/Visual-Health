@@ -12,6 +12,15 @@ def nodeProp = { String key ->
 }
 def noRemap = nodeProp("no_remap").toBoolean()
 def javaVersion = Integer.parseInt(nodeProp("java_version"))
+// Compat mods for dev runs (picked by marker tasks ("runClient physics corpse") or -Pcompat=physics,corpse), none by default
+def markerTask = { String name -> gradle.startParameter.taskNames.any { it == name || it.endsWith(":$name") } }
+def compatMods = (((findProperty("compat") ?: "").toString().split("[,\\s]+") as List).findAll { !it.isEmpty() } +
+        ["physics", "corpse"].findAll { markerTask(it) }).unique()
+// Every node is configured on each run, so only the launched node reports what it left out
+def launched = gradle.startParameter.taskNames.any { it == project.path || it.startsWith("${project.path}:") }
+compatMods.findAll { !(it in ["physics", "corpse"]) && launched }.each {
+    logger.warn("Unknown compat mod '{}', pick physics or corpse", it)
+}
 // Minecraft dependency range for neoforge.mods.toml, remap era pins the exact version
 def minecraftDep = noRemap ? "[${project.name},)" : "[${project.name}]"
 def commonProject = rootProject.findProject(":${project.name}")
@@ -119,6 +128,35 @@ dependencies {
     neoForge "net.neoforged:neoforge:${nodeProp('neoforge_version')}"
 
     // No Fabric Loader on purpose (NeoForge 21.1 warns about the loader jar)
+
+    // Sodium, Lithium and ImmediatelyFast in dev runs
+    ["sodium", "lithium", "immediatelyfast"].each { slug ->
+        def version = nodeProp("${slug}_version")
+        if (!version.isEmpty()) implementation "maven.modrinth:${slug}:${version}-neoforge"
+    }
+
+    // Iris in dev runs (1.20.1 and 1.21.1 keep a full number per loader instead)
+    def iris = nodeProp("iris_version")
+    def irisNumber = iris.isEmpty() ? nodeProp("iris_version_neoforge") : "${iris}-neoforge"
+    if (!irisNumber.isEmpty()) implementation "maven.modrinth:iris:${irisNumber}"
+
+    // Physics Mod (same version number on every loader, so the property holds the Modrinth version id)
+    if ("physics" in compatMods) {
+        def physics = nodeProp("physicsmod_version_neoforge")
+        if (physics.isEmpty()) {
+            if (launched) logger.warn("No Physics Mod build for NeoForge {} on this node, leaving it out", nodeProp("neoforge_version"))
+        } else {
+            implementation "maven.modrinth:physicsmod:${physics}"
+        }
+    }
+    if ("corpse" in compatMods) {
+        def corpse = nodeProp("corpse_version_neoforge")
+        if (corpse.isEmpty()) {
+            if (launched) logger.warn("No Corpse build for NeoForge {} on this node, leaving it out", nodeProp("neoforge_version"))
+        } else {
+            implementation "maven.modrinth:corpse:${corpse}"
+        }
+    }
 
     // Include the common module with all shared logic
     if (noRemap) {

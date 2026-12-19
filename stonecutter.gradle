@@ -68,6 +68,15 @@ tasks.register("compileAll") {
     dependsOn compileTasks
 }
 
+tasks.register("physics") {
+    group = "dev runs"
+    description = "Marker that adds Physics Mod to a dev run"
+}
+tasks.register("corpse") {
+    group = "dev runs"
+    description = "Marker that adds Corpse to a dev run"
+}
+
 // The architectury transformer keeps shared classpath state per daemon, concurrent transform
 // tasks of different version nodes mix eras and fail with TypeNotPresentException, chain them
 // (Every task must run after all earlier ones, ordering between neighbours alone does not
@@ -103,5 +112,38 @@ gradle.projectsEvaluated {
                 }
             }
         }
+    }
+}
+
+// BSL shader pack for dev runs
+def shaderPack = "BSL_v10.1.9.zip"
+def shaderPackUrl = "https://cdn.modrinth.com/data/Q1vvjJYV/versions/UOovZBcu/${shaderPack}"
+gradle.projectsEvaluated {
+    rootProject.allprojects { node ->
+        if (node.findProperty("loom.platform") == null) return
+        def pack = new File(node.projectDir, "run/shaderpacks/${shaderPack}")
+        node.tasks.register("shaderPack") {
+            group = "dev runs"
+            description = "Puts the BSL shader pack into the run folder"
+            outputs.file(pack)
+            doLast {
+                if (pack.exists()) return
+                pack.parentFile.mkdirs()
+                def part = new File(pack.parentFile, "${pack.name}.part")
+                try {
+                    def connection = URI.create(shaderPackUrl).toURL().openConnection()
+                    connection.setRequestProperty("User-Agent", "VisualHealth dev run")
+                    part.withOutputStream { out ->
+                        connection.inputStream.withCloseable { stream -> stream.transferTo(out) }
+                    }
+                    part.renameTo(pack)
+                } catch (IOException e) {
+                    logger.warn("Shader pack download failed, dev run starts without it ({})", e.message)
+                } finally {
+                    part.delete()
+                }
+            }
+        }
+        node.tasks.matching { it.name == "runClient" }.configureEach { it.dependsOn("shaderPack") }
     }
 }

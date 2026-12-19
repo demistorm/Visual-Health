@@ -11,6 +11,15 @@ def nodeProp = { String key ->
 }
 def noRemap = nodeProp("no_remap").toBoolean()
 def javaVersion = Integer.parseInt(nodeProp("java_version"))
+// Compat mods for dev runs (picked by marker tasks ("runClient physics corpse") or -Pcompat=physics,corpse), none by default
+def markerTask = { String name -> gradle.startParameter.taskNames.any { it == name || it.endsWith(":$name") } }
+def compatMods = (((findProperty("compat") ?: "").toString().split("[,\\s]+") as List).findAll { !it.isEmpty() } +
+        ["physics", "corpse"].findAll { markerTask(it) }).unique()
+// Every node is configured on each run, so only the launched node reports what it left out
+def launched = gradle.startParameter.taskNames.any { it == project.path || it.startsWith("${project.path}:") }
+compatMods.findAll { !(it in ["physics", "corpse"]) && launched }.each {
+    logger.warn("Unknown compat mod '{}', pick physics or corpse", it)
+}
 // Minecraft dependency for fabric.mod.json, remap era pins the exact version
 def minecraftDep = noRemap ? ">=${project.name}" : project.name
 // The common node for this Minecraft version lives directly under the root
@@ -111,14 +120,30 @@ dependencies {
         modLocalRuntime modmenu
     }
 
-    // Sodium in dev runs
-    def sodiumVersion = nodeProp('sodium_version')
-    if (!sodiumVersion.isEmpty()) {
+    // Sodium, Lithium and ImmediatelyFast in dev runs
+    def devMod = { String notation ->
         if (noRemap) {
-            implementation "maven.modrinth:sodium:${sodiumVersion}"
+            implementation notation
         } else {
-            modLocalRuntime "maven.modrinth:sodium:${sodiumVersion}"
+            modLocalRuntime notation
         }
+    }
+    ["sodium", "lithium", "immediatelyfast"].each { slug ->
+        def version = nodeProp("${slug}_version")
+        if (!version.isEmpty()) devMod("maven.modrinth:${slug}:${version}-fabric")
+    }
+
+    // Iris in dev runs (1.20.1 and 1.21.1 keep a full number per loader instead)
+    def iris = nodeProp("iris_version")
+    def irisNumber = iris.isEmpty() ? nodeProp("iris_version_fabric") : "${iris}-fabric"
+    if (!irisNumber.isEmpty()) devMod("maven.modrinth:iris:${irisNumber}")
+
+    // Physics Mod (same version number on every loader, so the property holds the Modrinth version id)
+    if ("physics" in compatMods) {
+        devMod("maven.modrinth:physicsmod:${nodeProp('physicsmod_version_fabric')}")
+    }
+    if ("corpse" in compatMods && launched) {
+        logger.warn("Corpse has no Fabric build, leaving it out of {}", project.name)
     }
 
     // Include the common module with all shared logic
