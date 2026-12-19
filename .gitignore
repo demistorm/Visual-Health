@@ -1,6 +1,7 @@
 # Gradle
 .gradle/
 build/
+build/dist/
 fabric/build/
 forge/build/
 neoforge/build/
@@ -24,6 +25,7 @@ crash-reports/
 api_keys.txt
 .api_keys.txt.kate-swp
 .architectury-transformer
+stonecutter_notes.txt
 
 # Loom specific
 .loom-cache/
