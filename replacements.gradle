@@ -23,6 +23,7 @@ stonecutter {
         replace "Identifier.fromNamespaceAndPath(", "ResourceLocation.fromNamespaceAndPath("
         replace 'Identifier.withDefaultNamespace("widget/slider_handle")', 'ResourceLocation.withDefaultNamespace("widget/slider_handle")'
         replace 'Identifier.withDefaultNamespace("widget/slider_handle_highlighted")', 'ResourceLocation.withDefaultNamespace("widget/slider_handle_highlighted")'
+        replace 'Identifier.withDefaultNamespace("textures/entity/enderdragon/dragon.png")', 'ResourceLocation.withDefaultNamespace("textures/entity/enderdragon/dragon.png")'
     }
 
     // tryParse exists on both legacy nodes
@@ -74,8 +75,14 @@ stonecutter {
         replace "net/minecraft/client/renderer/state/CameraRenderState", "net/minecraft/client/renderer/state/level/CameraRenderState"
     }
 
+    // Camera position accessor had another name before 1.21.11 (full span sibling of the accessor rule)
+    replacements.string(current.parsed <= "1.21.1") {
+        replace "getMainCamera().position()", "getMainCamera().getPosition()"
+    }
+
     // GameRenderer exposes its camera through an accessor
     replacements.string(current.parsed >= "26.2") {
+        replace "getMainCamera().position()", "mainCamera().position()"
         replace "getMainCamera()", "mainCamera()"
     }
 
@@ -154,6 +161,7 @@ stonecutter {
     replacements.string(current.parsed <= "1.20.1") {
         replace 'Identifier.withDefaultNamespace("widget/slider_handle")', 'new ResourceLocation("minecraft", "widget/slider_handle")'
         replace 'Identifier.withDefaultNamespace("widget/slider_handle_highlighted")', 'new ResourceLocation("minecraft", "widget/slider_handle_highlighted")'
+        replace 'Identifier.withDefaultNamespace("textures/entity/enderdragon/dragon.png")', 'new ResourceLocation("textures/entity/enderdragon/dragon.png")'
     }
 
     // Trident detection by item (tag has another name on 1.20.1)
@@ -164,14 +172,13 @@ stonecutter {
     // Scoped to backend files (include matches the path inside a source root)
     // Same target as the shared-source rule on purpose
     replacements.string(current.parsed <= "1.20.1") {
-        include "**/DamageOverlayLayer.java", "**/EnderDragonRendererMixin.java"
-        include "**/GameTextures.java", "**/TextureCacheCompat.java"
+        include "**/GameTextures.java"
         replace "ResourceLocation.fromNamespaceAndPath(", "new ResourceLocation("
     }
 
+    // Dragon model renderToBuffer takes the tint on 1.20.1
     replacements.string(current.parsed <= "1.20.1") {
         include "**/EnderDragonRendererMixin.java"
-        replace 'ResourceLocation.withDefaultNamespace("textures/entity/enderdragon/dragon.png")', 'new ResourceLocation("textures/entity/enderdragon/dragon.png")'
         replace "LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)", "LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1.0f, 1.0f, 1.0f, 1.0f)"
     }
 

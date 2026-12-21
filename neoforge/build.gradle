@@ -141,22 +141,25 @@ dependencies {
         def base = nodeProp("${slug}_version")
         base.isEmpty() ? nodeProp("${slug}_version_neoforge") : "${base}-neoforge"
     }
+    // Default dev mods a node leaves out (node local property), the launch prints why per mod
+    def devModsSkipped = nodeProp("dev_mods_skipped").split("[,\\s]+").findAll { !it.isEmpty() }
     ["sodium", "lithium", "immediatelyfast", "iris"].each { slug ->
         def version = devVersion(slug)
         if (version.isEmpty()) return
         if (!noRemap && slug in ["sodium", "iris"]) {
             if (launched) logger.warn("{} bundles libraries in Mojang names that the remap era dev runtime cannot load, leaving it out of {}", slug, project.name)
+        } else if (slug in devModsSkipped) {
+            if (launched) logger.warn("Current {} builds break on the MixinExtras shipped with NeoForge {}, leaving it out of {}", slug, nodeProp('neoforge_version'), project.name)
         } else {
             devMod("maven.modrinth:${slug}:${version}")
         }
     }
-    def irisNumber = devVersion("iris")
+    def irisNumber = "iris" in devModsSkipped ? "" : devVersion("iris")
 
     // Libraries bundled inside ImmediatelyFast and Iris, Loom dev runs do not expand those
-    rootProject.extractNestedJars(project, [
-            "maven.modrinth:immediatelyfast:${nodeProp('immediatelyfast_version')}-neoforge",
-            "maven.modrinth:iris:${irisNumber}"
-    ])
+    def bundled = ["maven.modrinth:immediatelyfast:${nodeProp('immediatelyfast_version')}-neoforge"]
+    if (!irisNumber.isEmpty()) bundled << "maven.modrinth:iris:${irisNumber}"
+    rootProject.extractNestedJars(project, bundled)
 
     // Physics Mod (same version number on every loader, so the property holds the Modrinth version id)
     if ("physics" in compatMods) {

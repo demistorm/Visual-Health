@@ -133,16 +133,15 @@ dependencies {
         if (!version.isEmpty()) devMod("maven.modrinth:${slug}:${version}-fabric")
     }
 
-    // Iris in dev runs (1.20.1 and 1.21.1 keep a full number per loader instead)
+    // Iris in dev runs (1.21.1 keeps a full number per loader instead, 1.20.1 carries neither, Sodium 0.5 refuses the LWJGL of the dev runtime)
     def iris = nodeProp("iris_version")
     def irisNumber = iris.isEmpty() ? nodeProp("iris_version_fabric") : "${iris}-fabric"
     if (!irisNumber.isEmpty()) devMod("maven.modrinth:iris:${irisNumber}")
 
     // Libraries bundled inside ImmediatelyFast and Iris, Loom dev runs do not expand those
-    rootProject.extractNestedJars(project, [
-            "maven.modrinth:immediatelyfast:${nodeProp('immediatelyfast_version')}-fabric",
-            "maven.modrinth:iris:${irisNumber}"
-    ])
+    def bundled = ["maven.modrinth:immediatelyfast:${nodeProp('immediatelyfast_version')}-fabric"]
+    if (!irisNumber.isEmpty()) bundled << "maven.modrinth:iris:${irisNumber}"
+    rootProject.extractNestedJars(project, bundled)
 
     // Physics Mod (same version number on every loader, so the property holds the Modrinth version id)
     if ("physics" in compatMods) {

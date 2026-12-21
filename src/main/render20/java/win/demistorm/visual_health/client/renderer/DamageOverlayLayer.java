@@ -11,20 +11,9 @@ import net.minecraft.client.model.EntityModel;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import win.demistorm.visual_health.VisualHealth;
-import win.demistorm.visual_health.client.DamageRenderCheck;
-import win.demistorm.visual_health.client.entitymappings.DamageType;
-import win.demistorm.visual_health.client.entitymappings.EntityDamageColors;
-import win.demistorm.visual_health.client.damagestate.EntityHealthTracker;
-import win.demistorm.visual_health.client.texture.SkinTextureReader;
-import win.demistorm.visual_health.client.texture.TextureFilter;
-import win.demistorm.visual_health.client.texture.TextureLocator;
-import win.demistorm.visual_health.client.texture.WoundTextureGenerator;
 
 public class DamageOverlayLayer<T extends LivingEntity, M extends EntityModel<T>>
         extends RenderLayer<T, M> {
-
-    private static final int RENDER_DISTANCE = 96;
-    private static final ResourceLocation FALLBACK_TEXTURE = ResourceLocation.fromNamespaceAndPath("visualhealth", "damage/scratches/scratch1.png");
 
     public DamageOverlayLayer(RenderLayerParent<T, M> renderer) {
         super(renderer);
@@ -35,74 +24,26 @@ public class DamageOverlayLayer<T extends LivingEntity, M extends EntityModel<T>
                        T entity, float limbSwing, float limbSwingAmount, float partialTick,
                        float ageInTicks, float netHeadYaw, float headPitch) {
 
-        double distanceToCameraSq = entity.distanceToSqr(
-                net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
-
-        if (distanceToCameraSq > RENDER_DISTANCE * RENDER_DISTANCE) {
-            return;
-        }
-
-        if (!DamageRenderCheck.shouldRender(entity, DamageRenderCheck.ALL)) {
-            return;
-        }
-
-        if (win.demistorm.visual_health.client.compat.PhysicsModBridge.getCapturingEntity() != null) {
-            return;
-        }
-
-        EntityDamageColors.DamageOverride override =
-                EntityDamageColors.getOverride(entity.getType());
-
-        int damageTier = EntityHealthTracker.getDamageTier(entity.getId());
-        if (damageTier == 0) {
+        DamageOverlayRouter.Route route = DamageOverlayRouter.route(entity);
+        if (route == null) {
             return;
         }
 
         M model = getParentModel();
 
-        // Emissive damage rendering
-        if (override != null && override.isEmissive()) {
-            if (EntityHealthTracker.hasWeaponTiers(entity.getId(), damageTier)) {
-                renderEmissiveOverlay(poseStack, bufferSource, entity, model, damageTier);
-            }
-            return;
+        if (route.emissive()) {
+            renderEmissiveOverlay(poseStack, bufferSource, model, route);
+        } else {
+            renderFallbackOverlay(poseStack, bufferSource, model, packedLight, route);
         }
-
-        // Fallback rendering when texture can't be read
-        ResourceLocation baseTexture = TextureLocator.getEntityTexture(entity);
-        if (baseTexture == null) {
-            return;
-        }
-
-        if (SkinTextureReader.canRead(baseTexture) && !TextureFilter.shouldSkipTexture(baseTexture)) {
-            return;
-        }
-
-        renderFallbackOverlay(poseStack, bufferSource, entity, model, damageTier, baseTexture, packedLight);
     }
 
     private void renderEmissiveOverlay(PoseStack poseStack, MultiBufferSource bufferSource,
-                                        T entity, M model, int damageTier) {
+                                        M model, DamageOverlayRouter.Route route) {
         try {
-            ResourceLocation baseTexture = TextureLocator.getEntityTexture(entity);
-            if (baseTexture == null) {
-                return;
-            }
+            ResourceLocation woundTexture = route.woundTexture();
 
-            ResourceLocation woundTexture = WoundTextureGenerator.builder()
-                    .category("weapons")
-                    .entity(entity)
-                    .damageTier(damageTier)
-                    .texture(baseTexture)
-                    .transparent()
-                    .stampFilter(type -> type != DamageType.GENERIC)
-                    .generate();
-
-            if (woundTexture == null) {
-                woundTexture = FALLBACK_TEXTURE;
-            }
-
-            int overlay = net.minecraft.client.renderer.entity.LivingEntityRenderer.getOverlayCoords(entity, 0.0f);
+            int overlay = net.minecraft.client.renderer.entity.LivingEntityRenderer.getOverlayCoords(route.entity(), 0.0f);
 
             poseStack.pushPose();
 
@@ -115,31 +56,20 @@ public class DamageOverlayLayer<T extends LivingEntity, M extends EntityModel<T>
             poseStack.popPose();
 
             VisualHealth.LOGGER.debug("Rendered emissive weapon-only damage overlay for {} (ID: {}) at tier {}",
-                    entity.getName().getString(), entity.getId(), damageTier);
+                    route.entity().getName().getString(), route.entity().getId(), route.damageTier());
 
         } catch (Exception e) {
             VisualHealth.LOGGER.error("Failed to render emissive overlay for {}: {}",
-                    entity.getName().getString(), e.getMessage());
+                    route.entity().getName().getString(), e.getMessage());
         }
     }
 
     private void renderFallbackOverlay(PoseStack poseStack, MultiBufferSource bufferSource,
-                                        T entity, M model, int damageTier,
-                                        ResourceLocation baseTexture, int packedLight) {
+                                        M model, int packedLight, DamageOverlayRouter.Route route) {
         try {
-            ResourceLocation woundTexture = WoundTextureGenerator.builder()
-                    .category("fallback")
-                    .entity(entity)
-                    .damageTier(damageTier)
-                    .texture(baseTexture)
-                    .transparent()
-                    .generate();
+            ResourceLocation woundTexture = route.woundTexture();
 
-            if (woundTexture == null) {
-                woundTexture = FALLBACK_TEXTURE;
-            }
-
-            int overlay = net.minecraft.client.renderer.entity.LivingEntityRenderer.getOverlayCoords(entity, 0.0f);
+            int overlay = net.minecraft.client.renderer.entity.LivingEntityRenderer.getOverlayCoords(route.entity(), 0.0f);
 
             poseStack.pushPose();
 
@@ -151,11 +81,11 @@ public class DamageOverlayLayer<T extends LivingEntity, M extends EntityModel<T>
             poseStack.popPose();
 
             VisualHealth.LOGGER.debug("Rendered fallback damage overlay for {} (ID: {}) at tier {}",
-                    entity.getName().getString(), entity.getId(), damageTier);
+                    route.entity().getName().getString(), route.entity().getId(), route.damageTier());
 
         } catch (Exception e) {
             VisualHealth.LOGGER.error("Failed to render fallback overlay for {}: {}",
-                    entity.getName().getString(), e.getMessage());
+                    route.entity().getName().getString(), e.getMessage());
         }
     }
 }

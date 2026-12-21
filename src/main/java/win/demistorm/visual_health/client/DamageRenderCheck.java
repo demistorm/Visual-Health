@@ -1,5 +1,7 @@
 package win.demistorm.visual_health.client;
 
+import net.minecraft.client.Minecraft;
+
 //? if <26.2 {
 import net.minecraft.world.entity.EntityType;
 //?} else {
@@ -23,6 +25,8 @@ public final class DamageRenderCheck {
     }
 
     public static final DamageCheck[] ALL = DamageCheck.values();
+
+    private static final double MAX_CAMERA_DISTANCE_SQ = 96 * 96;
 
     private DamageRenderCheck() {}
 
@@ -54,5 +58,9 @@ public final class DamageRenderCheck {
     public static boolean shouldRenderCorpseDamage() {
         if (!ConfigHelper.INSTANCE.damagePlayers) return false;
         return !EntityDamageColors.isDisabled(EntityType.PLAYER);
+    }
+
+    public static boolean isWithinRenderDistance(LivingEntity entity) {
+        return entity.distanceToSqr(Minecraft.getInstance().gameRenderer.getMainCamera().position()) <= MAX_CAMERA_DISTANCE_SQ;
     }
 }

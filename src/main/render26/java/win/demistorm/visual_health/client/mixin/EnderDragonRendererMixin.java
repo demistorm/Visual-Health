@@ -19,27 +19,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import win.demistorm.visual_health.VisualHealth;
-import win.demistorm.visual_health.client.DamageRenderCheck;
 import win.demistorm.visual_health.client.damagestate.EntityHealthTracker;
-import win.demistorm.visual_health.client.entitymappings.DamageType;
-import win.demistorm.visual_health.client.texture.WoundTextureGenerator;
+import win.demistorm.visual_health.client.renderer.DamageOverlayRouter;
 
 @Mixin(EnderDragonRenderer.class)
 public abstract class EnderDragonRendererMixin {
 
     @Shadow
     private EnderDragonModel model;
-
-    @Unique
-    private static final Identifier DRAGON_LOCATION =
-            Identifier.withDefaultNamespace("textures/entity/enderdragon/dragon.png");
-
-    @Unique
-    private static final int RENDER_DISTANCE = 96;
-
-    @Unique
-    private static final Identifier FALLBACK_TEXTURE =
-            Identifier.fromNamespaceAndPath("visualhealth", "damage/generic/generic1.png");
 
     @Unique
     private EnderDragon visualhealth$currentDragon;
@@ -57,7 +44,7 @@ public abstract class EnderDragonRendererMixin {
                                            CameraRenderState cameraRenderState, CallbackInfo ci) {
         if (visualhealth$currentDragon != null) {
             EntityHealthTracker.setCurrentRenderEntity(visualhealth$currentDragon);
-            EntityHealthTracker.setCurrentRenderTexture(DRAGON_LOCATION);
+            EntityHealthTracker.setCurrentRenderTexture(DamageOverlayRouter.DRAGON_TEXTURE);
         }
     }
 
@@ -79,29 +66,15 @@ public abstract class EnderDragonRendererMixin {
                                             SubmitNodeCollector submitNodeCollector,
                                             CameraRenderState cameraRenderState, CallbackInfo ci) {
         if (visualhealth$currentDragon == null) return;
-        if (state.deathTime > 0.0F) return;
-        if (state.distanceToCameraSq > (double) (RENDER_DISTANCE * RENDER_DISTANCE)) return;
 
-        if (!DamageRenderCheck.shouldRender(visualhealth$currentDragon, DamageRenderCheck.ALL)) return;
+        DamageOverlayRouter.Route route = DamageOverlayRouter.routeDragon(visualhealth$currentDragon, state.deathTime > 0.0F);
+        if (route == null) return;
 
-        int entityId = visualhealth$currentDragon.getId();
-        int damageTier = EntityHealthTracker.getDamageTier(entityId);
-        if (damageTier == 0) return;
-
-        if (!EntityHealthTracker.hasWeaponTiers(entityId, damageTier)) return;
+        int entityId = route.entity().getId();
+        int damageTier = route.damageTier();
 
         try {
-            Identifier woundTexture = WoundTextureGenerator.builder()
-                    .category("weapons")
-                    .entity(visualhealth$currentDragon)
-                    .damageTier(damageTier)
-                    .texture(DRAGON_LOCATION)
-                    .transparent()
-                    .stampFilter(type -> type != DamageType.GENERIC)
-                    .densityMultiplier(1.0f / 3.0f)
-                    .generate();
-
-            if (woundTexture == null) woundTexture = FALLBACK_TEXTURE;
+            Identifier woundTexture = route.woundTexture();
 
             RenderType renderType = RenderTypes.entityTranslucentEmissive(woundTexture);
 

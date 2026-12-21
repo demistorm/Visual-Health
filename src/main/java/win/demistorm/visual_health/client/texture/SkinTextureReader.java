@@ -1,48 +1,75 @@
 package win.demistorm.visual_health.client.texture;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.ResourceManager;
+//? if <1.21.2 {
+/*import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.renderer.texture.HttpTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
-import net.minecraft.server.packs.resources.ResourceManager;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
+*///?}
 import win.demistorm.visual_health.VisualHealth;
-import win.demistorm.visual_health.client.compat.TextureCacheCompat;
 
-import java.io.FileInputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+//? if <1.21.2 {
+/*import java.io.FileInputStream;
+import java.util.Optional;
+*///?} else {
+import java.io.InputStream;
+//?}
 
+// Reads the pixels of player skins and textures other mods registered
 public final class SkinTextureReader {
 
     private SkinTextureReader() {
     }
 
-    private static final Map<ResourceLocation, NativeImage> CACHE = new ConcurrentHashMap<>();
+    private static final Map<Identifier, NativeImage> CACHE = new ConcurrentHashMap<>();
     private static final int RETRY_DELAY_TICKS = 20;
-    private static final Map<ResourceLocation, Long> RETRY_SCHEDULE = new ConcurrentHashMap<>();
-    private static final Set<ResourceLocation> RETRY_FAILED = ConcurrentHashMap.newKeySet();
+    private static final Map<Identifier, Long> RETRY_SCHEDULE = new ConcurrentHashMap<>();
+    private static final Set<Identifier> RETRY_FAILED = ConcurrentHashMap.newKeySet();
 
     private static long currentGameTick() {
         var level = Minecraft.getInstance().level;
         return level != null ? level.getGameTime() : 0L;
     }
 
-    public static ResourceLocation normalizeForCache(ResourceLocation rl) {
-        return TextureCacheCompat.normalizeCacheKey(rl);
+    public static Identifier normalizeForCache(Identifier texture) {
+        //? if <1.21.2 {
+        /*// Ice and Fire dragon texture keys carry trailing booleans that changed between builds
+        if ("iceandfire".equals(texture.getNamespace()) && texture.getPath().startsWith("dragon_texture_")) {
+            String stripped = stripTrailingBooleans(texture.getPath());
+            if (stripped != texture.getPath()) {
+                return Identifier.fromNamespaceAndPath(texture.getNamespace(), stripped);
+            }
+        }
+        *///?}
+        return texture;
     }
 
-    public static boolean canRead(ResourceLocation textureId) {
-        ResourceLocation cacheKey = normalizeForCache(textureId);
+    //? if <1.21.2 {
+    /*private static String stripTrailingBooleans(String path) {
+        String s = path;
+        while (s.endsWith("true") || s.endsWith("false")) {
+            s = s.endsWith("true") ? s.substring(0, s.length() - 4) : s.substring(0, s.length() - 5);
+        }
+        return s;
+    }
+    *///?}
+
+    public static boolean canRead(Identifier textureId) {
+        Identifier cacheKey = normalizeForCache(textureId);
         if (CACHE.containsKey(cacheKey)) {
             return true;
         }
@@ -56,14 +83,12 @@ public final class SkinTextureReader {
             return false;
         }
 
-        try {
-            ResourceManager rm = Minecraft.getInstance().getResourceManager();
-            rm.open(textureId).close();
+        if (existsInResources(textureId)) {
             return true;
-        } catch (Exception ignored) {
         }
 
-        TextureManager tm = Minecraft.getInstance().getTextureManager();
+        //? if <1.21.2 {
+        /*TextureManager tm = Minecraft.getInstance().getTextureManager();
         AbstractTexture tex = tm.getTexture(textureId, null);
         if (tex == null) {
             return false;
@@ -85,10 +110,33 @@ public final class SkinTextureReader {
         }
 
         return false;
+        *///?} else {
+        String path = textureId.getPath();
+        if (path.startsWith("skins/")) {
+            String hash = path.substring("skins/".length());
+            if (hash.length() > 2) {
+                if (Files.isRegularFile(skinCacheFile(hash))) {
+                    return true;
+                }
+            }
+        }
+
+        if (!textureId.getNamespace().equals("visualhealth")) {
+            try {
+                AbstractTexture tex = Minecraft.getInstance().getTextureManager().getTexture(textureId);
+                if (tex instanceof DynamicTexture dynamicTexture && dynamicTexture.getPixels() != null) {
+                    return true;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        return false;
+        //?}
     }
 
-    public static NativeImage readTexture(ResourceLocation textureId) {
-        ResourceLocation cacheKey = normalizeForCache(textureId);
+    public static NativeImage readTexture(Identifier textureId) {
+        Identifier cacheKey = normalizeForCache(textureId);
         if (CACHE.containsKey(cacheKey)) {
             NativeImage cached = CACHE.get(cacheKey);
             if (cached != null) {
@@ -116,8 +164,8 @@ public final class SkinTextureReader {
         return null;
     }
 
-    private static void handleLoadFailure(ResourceLocation textureId) {
-        ResourceLocation cacheKey = normalizeForCache(textureId);
+    private static void handleLoadFailure(Identifier textureId) {
+        Identifier cacheKey = normalizeForCache(textureId);
         if (RETRY_SCHEDULE.containsKey(cacheKey)) {
             VisualHealth.LOGGER.warn("Could not load texture {}, giving up after retry", textureId);
             RETRY_SCHEDULE.remove(cacheKey);
@@ -128,7 +176,26 @@ public final class SkinTextureReader {
         }
     }
 
-    private static NativeImage loadTexture(ResourceLocation textureId) {
+    private static boolean existsInResources(Identifier textureId) {
+        try {
+            ResourceManager rm = Minecraft.getInstance().getResourceManager();
+            rm.open(textureId).close();
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    //? if >=1.21.2 {
+    private static Path skinCacheFile(String hash) {
+        return Minecraft.getInstance().gameDirectory.toPath()
+                .resolve("skins")
+                .resolve(hash.substring(0, 2))
+                .resolve(hash);
+    }
+    //?}
+
+    private static NativeImage loadTexture(Identifier textureId) {
         // Try resource pack first (works for mob textures, default skins)
         try {
             ResourceManager rm = Minecraft.getInstance().getResourceManager();
@@ -138,7 +205,8 @@ public final class SkinTextureReader {
         } catch (Exception ignored) {
         }
 
-        // Get registered texture (returns null if not registered, avoids auto-creating SimpleTexture)
+        //? if <1.21.2 {
+        /*// Get registered texture (returns null if not registered, avoids auto-creating SimpleTexture)
         TextureManager tm = Minecraft.getInstance().getTextureManager();
         AbstractTexture tex = tm.getTexture(textureId, null);
 
@@ -172,13 +240,49 @@ public final class SkinTextureReader {
             }
         }
 
-        /* Fallback: GL texture readback for custom AbstractTextures like the ArrayLayeredTexture
-        from Ice and Fire's dragons
-         */
+        // Fallback: GL texture readback for custom AbstractTextures like the ArrayLayeredTexture from Ice and Fire's dragons
         return readFromGLTexture(textureId, tex);
+        *///?} else {
+        try {
+            AbstractTexture tex = Minecraft.getInstance().getTextureManager().getTexture(textureId);
+            if (tex instanceof DynamicTexture dynamicTexture) {
+                NativeImage pixels = dynamicTexture.getPixels();
+                if (pixels != null) {
+                    VisualHealth.LOGGER.debug("Read texture from DynamicTexture: {} ({}x{})",
+                            textureId, pixels.getWidth(), pixels.getHeight());
+                    return copyImage(pixels);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            String path = textureId.getPath();
+            if (path.startsWith("skins/")) {
+                String hash = path.substring("skins/".length());
+                if (hash.length() > 2) {
+                    Path skinFile = skinCacheFile(hash);
+                    if (Files.isRegularFile(skinFile)) {
+                        try (InputStream is = Files.newInputStream(skinFile)) {
+                            NativeImage image = NativeImage.read(is);
+                            VisualHealth.LOGGER.debug("Read player skin from disk cache: {} ({}x{})",
+                                    skinFile.getFileName(), image.getWidth(), image.getHeight());
+                            return image;
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            VisualHealth.LOGGER.error("Failed to read skin texture from disk cache for {}: {}",
+                    textureId, e.getMessage());
+        }
+
+        return null;
+        //?}
     }
 
-    private static NativeImage readFromGLTexture(ResourceLocation textureId, AbstractTexture tex) {
+    //? if <1.21.2 {
+    /*private static NativeImage readFromGLTexture(Identifier textureId, AbstractTexture tex) {
         if (!RenderSystem.isOnRenderThreadOrInit()) {
             return null;
         }
@@ -217,6 +321,7 @@ public final class SkinTextureReader {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevBinding);
         }
     }
+    *///?}
 
     private static NativeImage copyImage(NativeImage source) {
         int w = source.getWidth();
@@ -224,14 +329,15 @@ public final class SkinTextureReader {
         NativeImage copy = new NativeImage(w, h, true);
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
-                copy.setPixelRGBA(x, y, source.getPixelRGBA(x, y));
+                copy.setPixel(x, y, source.getPixel(x, y));
             }
         }
         return copy;
     }
 
-    @Nullable
-    public static AnimationInfo getAnimationInfo(ResourceLocation textureId, int imageWidth, int imageHeight) {
+    //? if <1.21.2 {
+    /*@Nullable
+    public static AnimationInfo getAnimationInfo(Identifier textureId, int imageWidth, int imageHeight) {
         try {
             ResourceManager rm = Minecraft.getInstance().getResourceManager();
             Optional<Resource> resourceOpt = rm.getResource(textureId);
@@ -258,6 +364,7 @@ public final class SkinTextureReader {
     }
 
     public record AnimationInfo(int frameWidth, int frameHeight, int frameCount, int defaultFrameTime) {}
+    *///?}
 
     public static void clearCache() {
         int cacheSize = CACHE.size();
