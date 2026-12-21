@@ -129,16 +129,34 @@ dependencies {
 
     // No Fabric Loader on purpose (NeoForge 21.1 warns about the loader jar)
 
-    // Sodium, Lithium and ImmediatelyFast in dev runs
-    ["sodium", "lithium", "immediatelyfast"].each { slug ->
-        def version = nodeProp("${slug}_version")
-        if (!version.isEmpty()) implementation "maven.modrinth:${slug}:${version}-neoforge"
+    // Sodium, Lithium, ImmediatelyFast and Iris in dev runs (Sodium and Iris bundle libraries in Mojang names that the remap era dev runtime cannot load)
+    def devMod = { String notation ->
+        if (noRemap) {
+            implementation notation
+        } else {
+            modLocalRuntime notation
+        }
     }
+    def devVersion = { String slug ->
+        def base = nodeProp("${slug}_version")
+        base.isEmpty() ? nodeProp("${slug}_version_neoforge") : "${base}-neoforge"
+    }
+    ["sodium", "lithium", "immediatelyfast", "iris"].each { slug ->
+        def version = devVersion(slug)
+        if (version.isEmpty()) return
+        if (!noRemap && slug in ["sodium", "iris"]) {
+            if (launched) logger.warn("{} bundles libraries in Mojang names that the remap era dev runtime cannot load, leaving it out of {}", slug, project.name)
+        } else {
+            devMod("maven.modrinth:${slug}:${version}")
+        }
+    }
+    def irisNumber = devVersion("iris")
 
-    // Iris in dev runs (1.20.1 and 1.21.1 keep a full number per loader instead)
-    def iris = nodeProp("iris_version")
-    def irisNumber = iris.isEmpty() ? nodeProp("iris_version_neoforge") : "${iris}-neoforge"
-    if (!irisNumber.isEmpty()) implementation "maven.modrinth:iris:${irisNumber}"
+    // Libraries bundled inside ImmediatelyFast and Iris, Loom dev runs do not expand those
+    rootProject.extractNestedJars(project, [
+            "maven.modrinth:immediatelyfast:${nodeProp('immediatelyfast_version')}-neoforge",
+            "maven.modrinth:iris:${irisNumber}"
+    ])
 
     // Physics Mod (same version number on every loader, so the property holds the Modrinth version id)
     if ("physics" in compatMods) {
@@ -146,7 +164,7 @@ dependencies {
         if (physics.isEmpty()) {
             if (launched) logger.warn("No Physics Mod build for NeoForge {} on this node, leaving it out", nodeProp("neoforge_version"))
         } else {
-            implementation "maven.modrinth:physicsmod:${physics}"
+            devMod("maven.modrinth:physicsmod:${physics}")
         }
     }
     if ("corpse" in compatMods) {
@@ -154,7 +172,7 @@ dependencies {
         if (corpse.isEmpty()) {
             if (launched) logger.warn("No Corpse build for NeoForge {} on this node, leaving it out", nodeProp("neoforge_version"))
         } else {
-            implementation "maven.modrinth:corpse:${corpse}"
+            devMod("maven.modrinth:corpse:${corpse}")
         }
     }
 

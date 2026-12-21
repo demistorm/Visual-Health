@@ -138,6 +138,12 @@ dependencies {
     def irisNumber = iris.isEmpty() ? nodeProp("iris_version_fabric") : "${iris}-fabric"
     if (!irisNumber.isEmpty()) devMod("maven.modrinth:iris:${irisNumber}")
 
+    // Libraries bundled inside ImmediatelyFast and Iris, Loom dev runs do not expand those
+    rootProject.extractNestedJars(project, [
+            "maven.modrinth:immediatelyfast:${nodeProp('immediatelyfast_version')}-fabric",
+            "maven.modrinth:iris:${irisNumber}"
+    ])
+
     // Physics Mod (same version number on every loader, so the property holds the Modrinth version id)
     if ("physics" in compatMods) {
         devMod("maven.modrinth:physicsmod:${nodeProp('physicsmod_version_fabric')}")

@@ -77,6 +77,29 @@ tasks.register("corpse") {
     description = "Marker that adds Corpse to a dev run"
 }
 
+// Loom dev runs do not expand jar in jar libraries, the loader scripts hand over the dev mods that bundle some
+ext.extractNestedJars = { Project node, List<String> mods ->
+    def bundled = node.configurations.detachedConfiguration(mods.collect { node.dependencies.create(it) } as Dependency[])
+    def outDir = node.file("build/nestedJars")
+    def extract = node.tasks.register("extractNestedJars") {
+        group = "dev runs"
+        description = "Extracts the libraries bundled inside the dev mods"
+        inputs.files(bundled)
+        outputs.files(node.fileTree(outDir))
+        doLast {
+            node.delete(outDir)
+            outDir.mkdirs()
+            bundled.each { jar ->
+                node.zipTree(jar).matching { include "META-INF/jars/*.jar", "META-INF/jarjar/*.jar" }.each { lib ->
+                    // Fabric API modules are on the classpath already, MixinExtras comes from Loom or the build script
+                    if (!lib.name.startsWith("fabric-") && !lib.name.startsWith("mixinextras-")) node.copy { from lib; into outDir }
+                }
+            }
+        }
+    }
+    node.dependencies.add("runtimeOnly", node.files(extract))
+}
+
 // The architectury transformer keeps shared classpath state per daemon, concurrent transform
 // tasks of different version nodes mix eras and fail with TypeNotPresentException, chain them
 // (Every task must run after all earlier ones, ordering between neighbours alone does not
