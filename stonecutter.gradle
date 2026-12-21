@@ -78,7 +78,7 @@ tasks.register("corpse") {
 }
 
 // Loom dev runs do not expand jar in jar libraries, the loader scripts hand over the dev mods that bundle some
-ext.extractNestedJars = { Project node, List<String> mods ->
+ext.extractNestedJars = { Project node, List<String> mods, boolean gameLibrary = false ->
     def bundled = node.configurations.detachedConfiguration(mods.collect { node.dependencies.create(it) } as Dependency[])
     def outDir = node.file("build/nestedJars")
     def extract = node.tasks.register("extractNestedJars") {
@@ -92,7 +92,32 @@ ext.extractNestedJars = { Project node, List<String> mods ->
             bundled.each { jar ->
                 node.zipTree(jar).matching { include "META-INF/jars/*.jar", "META-INF/jarjar/*.jar" }.each { lib ->
                     // Fabric API modules are on the classpath already, MixinExtras comes from Loom or the build script
-                    if (!lib.name.startsWith("fabric-") && !lib.name.startsWith("mixinextras-")) node.copy { from lib; into outDir }
+                    if (lib.name.startsWith("fabric-") || lib.name.startsWith("mixinextras-")) return
+                    if (!gameLibrary) {
+                        node.copy { from lib; into outDir }
+                        return
+                    }
+                    // Forge only hands classpath jars with a mod type to the game layer, bundled libraries count as GAMELIBRARY
+                    new File(outDir, lib.name).withOutputStream { out ->
+                        def zip = new java.util.zip.ZipOutputStream(new java.io.BufferedOutputStream(out))
+                        new java.util.zip.ZipFile(lib).withCloseable { source ->
+                            def manifestEntry = source.getEntry("META-INF/MANIFEST.MF")
+                            def manifest = manifestEntry == null ? new java.util.jar.Manifest() : source.getInputStream(manifestEntry).withCloseable { new java.util.jar.Manifest(it) }
+                            manifest.mainAttributes.putValue("FMLModType", "GAMELIBRARY")
+                            zip.putNextEntry(new java.util.zip.ZipEntry("META-INF/MANIFEST.MF"))
+                            manifest.write(zip)
+                            zip.closeEntry()
+                            source.entries().each { entry ->
+                                if (entry.name == "META-INF/MANIFEST.MF") return
+                                def copy = new java.util.zip.ZipEntry(entry.name)
+                                copy.time = entry.time
+                                zip.putNextEntry(copy)
+                                source.getInputStream(entry).withCloseable { it.transferTo(zip) }
+                                zip.closeEntry()
+                            }
+                        }
+                        zip.close()
+                    }
                 }
             }
         }

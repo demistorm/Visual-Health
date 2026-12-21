@@ -132,7 +132,7 @@ dependencies {
     rootProject.extractNestedJars(project, [
             "maven.modrinth:immediatelyfast:${nodeProp('immediatelyfast_version')}-forge",
             "maven.modrinth:oculus:${nodeProp('oculus_version')}"
-    ])
+    ], true)
 
     // Physics Mod (same version number on every loader, so the property holds the Modrinth version id)
     if ("physics" in compatMods) {
