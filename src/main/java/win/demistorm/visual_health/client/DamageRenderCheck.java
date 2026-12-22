@@ -26,7 +26,7 @@ public final class DamageRenderCheck {
 
     public static final DamageCheck[] ALL = DamageCheck.values();
 
-    private static final double MAX_CAMERA_DISTANCE_SQ = 96 * 96;
+    private static final int RENDER_DISTANCE = 96;
 
     private DamageRenderCheck() {}
 
@@ -61,6 +61,6 @@ public final class DamageRenderCheck {
     }
 
     public static boolean isWithinRenderDistance(LivingEntity entity) {
-        return entity.distanceToSqr(Minecraft.getInstance().gameRenderer.getMainCamera().position()) <= MAX_CAMERA_DISTANCE_SQ;
+        return entity.distanceToSqr(Minecraft.getInstance().gameRenderer.getMainCamera().position()) <= (double) (RENDER_DISTANCE * RENDER_DISTANCE);
     }
 }
