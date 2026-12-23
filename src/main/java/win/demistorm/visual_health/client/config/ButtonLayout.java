@@ -100,12 +100,6 @@ public final class ButtonLayout {
         return slider;
     }
 
-    public Button action(String label, String tooltip, Runnable action) {
-        Button button = add(label, tooltip, placed ? buttonWidth : ROW_BUTTON_WIDTH, btn -> action.run());
-        row(NOOP, NOOP, null, null);
-        return button;
-    }
-
     public Button link(String label, String tooltip, Function<Screen, Screen> next) {
         Button button = add(placed ? label : "Open", tooltip, placed ? buttonWidth : ROW_BUTTON_WIDTH, btn -> screen.openSubScreen(next));
         row(NOOP, NOOP, null, null);
@@ -199,31 +193,18 @@ public final class ButtonLayout {
         return values[0];
     }
 
-    private static final class Row {
-        private final Runnable refresh;
-        private final Runnable sync;
-        private final Supplier<?> getter;
-        private final Consumer<Object> setter;
-        private final int index;
-
-        Row(Runnable refresh, Runnable sync, Supplier<?> getter, Consumer<Object> setter, int index) {
-            this.refresh = refresh;
-            this.sync = sync;
-            this.getter = getter;
-            this.setter = setter;
-            this.index = index;
-        }
+    private record Row(Runnable refresh, Runnable sync, Supplier<?> getter, Consumer<Object> setter, int index) {
 
         void revert(List<Object> baselines) {
-            if (setter != null) {
-                setter.accept(baselines.get(index));
+                if (setter != null) {
+                    setter.accept(baselines.get(index));
+                }
             }
-        }
 
-        void rebase(List<Object> baselines) {
-            if (getter != null) {
-                baselines.set(index, getter.get());
+            void rebase(List<Object> baselines) {
+                if (getter != null) {
+                    baselines.set(index, getter.get());
+                }
             }
         }
-    }
 }

@@ -16,13 +16,6 @@ public class VisualHealthConfigSlider extends AbstractSliderButton {
     private final Function<Integer, Component> messageFormatter;
 
     public VisualHealthConfigSlider(int x, int y, int width, int height,
-                                    int minValue, int maxValue, int currentValue,
-                                    Function<Integer, Component> messageFormatter,
-                                    Consumer<Integer> onValueChanged) {
-        this(x, y, width, height, minValue, maxValue, currentValue, 1, messageFormatter, onValueChanged);
-    }
-
-    public VisualHealthConfigSlider(int x, int y, int width, int height,
                                     int minValue, int maxValue, int currentValue, int step,
                                     Function<Integer, Component> messageFormatter,
                                     Consumer<Integer> onValueChanged) {

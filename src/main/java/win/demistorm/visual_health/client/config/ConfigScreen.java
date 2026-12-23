@@ -28,7 +28,7 @@ public final class ConfigScreen {
         @Override
         protected void addRows() {
             buttons.start(height / 6 - 10, BUTTON_WIDTH, BUTTON_GAP);
-            ConfigEntries.addTo(buttons, ConfigEntries.main());
+            ConfigEntries.addTo(buttons, ConfigEntries.mainScreen());
             buttons.link("Extras...", "Extra (probably) less popular assorted options", ExtrasScreen::new);
         }
     }

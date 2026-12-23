@@ -39,15 +39,15 @@ public final class ConfigEntries {
     private ConfigEntries() {
     }
 
-    public static List<Setting> main() {
+    public static List<Setting> mainScreen() {
         return MAIN;
     }
 
-    public static List<Setting> extras() {
+    public static List<Setting> extrasScreen() {
         return EXTRAS;
     }
 
-    public static List<Setting> all() {
+    public static List<Setting> additionalOptionsScreen() {
         return ALL;
     }
 
@@ -124,71 +124,31 @@ public final class ConfigEntries {
         AbstractWidget build(ButtonLayout buttons, String label, String tooltip, Supplier<T> getter, Consumer<T> setter);
     }
 
-    private static final class ValueSetting<T> implements Setting {
-        private final String label;
-        private final String tooltip;
-        private final Function<ConfigHelper.Data, T> getter;
-        private final BiConsumer<ConfigHelper.Data, T> setter;
-        private final EntryBuilder<T> builder;
-
-        ValueSetting(String label, String tooltip, Function<ConfigHelper.Data, T> getter, BiConsumer<ConfigHelper.Data, T> setter, EntryBuilder<T> builder) {
-            this.label = label;
-            this.tooltip = tooltip;
-            this.getter = getter;
-            this.setter = setter;
-            this.builder = builder;
-        }
+    private record ValueSetting<T>(String label, String tooltip, Function<ConfigHelper.Data, T> getter,
+                                   BiConsumer<ConfigHelper.Data, T> setter,
+                                   EntryBuilder<T> builder) implements Setting {
 
         @Override
-        public String label() {
-            return label;
+            public AbstractWidget addTo(ButtonLayout buttons) {
+                return builder.build(buttons, label, tooltip, () -> getter.apply(ConfigHelper.INSTANCE), value -> setter.accept(ConfigHelper.INSTANCE, value));
+            }
+
+            @Override
+            public void watch(ButtonLayout buttons) {
+                buttons.watch(() -> getter.apply(ConfigHelper.INSTANCE), value -> setter.accept(ConfigHelper.INSTANCE, value));
+            }
+
+            @Override
+            public void reset(ConfigHelper.Data live) {
+                setter.accept(live, getter.apply(DEFAULTS));
+            }
         }
+
+    private record LinkSetting(String label, String tooltip, Function<Screen, Screen> next) implements Setting {
 
         @Override
-        public String tooltip() {
-            return tooltip;
+            public AbstractWidget addTo(ButtonLayout buttons) {
+                return buttons.link(label, tooltip, next);
+            }
         }
-
-        @Override
-        public AbstractWidget addTo(ButtonLayout buttons) {
-            return builder.build(buttons, label, tooltip, () -> getter.apply(ConfigHelper.INSTANCE), value -> setter.accept(ConfigHelper.INSTANCE, value));
-        }
-
-        @Override
-        public void watch(ButtonLayout buttons) {
-            buttons.watch(() -> getter.apply(ConfigHelper.INSTANCE), value -> setter.accept(ConfigHelper.INSTANCE, value));
-        }
-
-        @Override
-        public void reset(ConfigHelper.Data live) {
-            setter.accept(live, getter.apply(DEFAULTS));
-        }
-    }
-
-    private static final class LinkSetting implements Setting {
-        private final String label;
-        private final String tooltip;
-        private final Function<Screen, Screen> next;
-
-        LinkSetting(String label, String tooltip, Function<Screen, Screen> next) {
-            this.label = label;
-            this.tooltip = tooltip;
-            this.next = next;
-        }
-
-        @Override
-        public String label() {
-            return label;
-        }
-
-        @Override
-        public String tooltip() {
-            return tooltip;
-        }
-
-        @Override
-        public AbstractWidget addTo(ButtonLayout buttons) {
-            return buttons.link(label, tooltip, next);
-        }
-    }
 }

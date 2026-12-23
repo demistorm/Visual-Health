@@ -19,7 +19,7 @@ public class ExtrasScreen extends BaseConfigScreen {
     @Override
     protected void addRows() {
         buttons.start(height / 6, BUTTON_WIDTH, BUTTON_GAP);
-        ConfigEntries.addTo(buttons, ConfigEntries.extras());
+        ConfigEntries.addTo(buttons, ConfigEntries.extrasScreen());
         buttons.link("Additional Options...", "List all mod options", AdditionalOptionsScreen::new);
     }
 }

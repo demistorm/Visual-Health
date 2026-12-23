@@ -60,7 +60,6 @@ public class AdditionalOptionsScreen extends BaseConfigScreen {
         }
     };
 
-    private EditBox searchBox;
     private OptionsList list;
     private String query = "";
     private boolean fuzzy;
@@ -76,7 +75,7 @@ public class AdditionalOptionsScreen extends BaseConfigScreen {
         double scrollOffset = list != null ? list.position() : 0;
         buttons.start(0, 0, 0);
         entries.clear();
-        for (ConfigEntries.Setting setting : ConfigEntries.all()) {
+        for (ConfigEntries.Setting setting : ConfigEntries.additionalOptionsScreen()) {
             entries.add(new SettingEntry(setting, buttons.detached(() -> setting.addTo(buttons))));
         }
         buttons.watch(() -> new LinkedHashMap<>(ConfigHelper.INSTANCE.colorOverrides),
@@ -87,7 +86,7 @@ public class AdditionalOptionsScreen extends BaseConfigScreen {
         int boxWidth = Math.min(BOX_WIDTH, width - LIST_SIDE_MARGIN * 2);
         boxY = titleY() + BOX_TOP_OFFSET;
         listTop = boxY + BOX_HEIGHT + NOTE_HEIGHT;
-        searchBox = new EditBox(font, width / 2 - boxWidth / 2, boxY, boxWidth, BOX_HEIGHT, Component.literal("Search"));
+        EditBox searchBox = new EditBox(font, width / 2 - boxWidth / 2, boxY, boxWidth, BOX_HEIGHT, Component.literal("Search"));
         searchBox.setHint(Component.literal("Search...").withStyle(ChatFormatting.GRAY));
         searchBox.setMaxLength(100);
         searchBox.setValue(query);
@@ -208,7 +207,7 @@ public class AdditionalOptionsScreen extends BaseConfigScreen {
         return previous[target.length()];
     }
 
-    private class OptionsList extends ContainerObjectSelectionList<OptionEntry> {
+    private static class OptionsList extends ContainerObjectSelectionList<OptionEntry> {
 
         OptionsList(Minecraft client, int screenWidth, int top, int listHeight) {
             //? if 1.20.1 {
@@ -260,7 +259,7 @@ public class AdditionalOptionsScreen extends BaseConfigScreen {
         }
     }
 
-    private abstract class OptionEntry extends ContainerObjectSelectionList.Entry<OptionEntry> {
+    private abstract static class OptionEntry extends ContainerObjectSelectionList.Entry<OptionEntry> {
         private final String label;
         private final String haystack;
         private final String[] words;

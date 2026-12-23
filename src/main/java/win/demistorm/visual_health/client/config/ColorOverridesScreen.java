@@ -30,10 +30,11 @@ import java.util.function.Consumer;
 public class ColorOverridesScreen extends BaseConfigScreen {
     private static final String[] MODES = {"RED", "BLACK", "WHITE", "CUSTOM", "EMISSIVE", "DISABLED"};
     static final Component MODE_TOOLTIP = Component.literal(
-            "RED/BLACK/WHITE: Preset colors\n" +
-            "CUSTOM: Enter a hex color code\n" +
-            "EMISSIVE: Custom color that glows\n" +
-            "DISABLED: No damage rendering");
+            """
+                    RED/BLACK/WHITE: Preset colors
+                    CUSTOM: Enter a hex color code
+                    EMISSIVE: Custom color that glows
+                    DISABLED: No damage rendering""");
     private static final int WIDGET_HEIGHT = 20;
 
     private final Minecraft client = Minecraft.getInstance();
@@ -116,16 +117,6 @@ public class ColorOverridesScreen extends BaseConfigScreen {
         }
     }
 
-    private void removeEntity(String entityId) {
-        removeOverride(overrides, entityId);
-        overrideList.updateEntries();
-    }
-
-    private void cycleMode(String entityId) {
-        cycleOverride(overrides, entityId);
-        overrideList.updateEntries();
-    }
-
     private static void removeOverride(Map<String, String> overrides, String entityId) {
         overrides.remove(entityId);
     }
@@ -133,7 +124,7 @@ public class ColorOverridesScreen extends BaseConfigScreen {
     private static void cycleOverride(Map<String, String> overrides, String entityId) {
         String current = overrides.getOrDefault(entityId, "RED");
         String baseMode = parseMode(current);
-        int idx = indexOf(MODES, baseMode);
+        int idx = indexOf(baseMode);
         int nextIdx = (idx + 1) % MODES.length;
         String nextMode = MODES[nextIdx];
 
@@ -173,9 +164,9 @@ public class ColorOverridesScreen extends BaseConfigScreen {
         return hardcoded != null ? EntityDamageColors.toHexString(hardcoded) : null;
     }
 
-    private static int indexOf(String[] arr, String target) {
-        for (int i = 0; i < arr.length; i++) {
-            if (arr[i].equals(target)) return i;
+    private static int indexOf(String target) {
+        for (int i = 0; i < ColorOverridesScreen.MODES.length; i++) {
+            if (ColorOverridesScreen.MODES[i].equals(target)) return i;
         }
         return 0;
     }
@@ -344,7 +335,7 @@ public class ColorOverridesScreen extends BaseConfigScreen {
             boolean showHex = mode.equals("CUSTOM") || mode.equals("EMISSIVE");
             this.widgets = showHex ? List.of(cycleButton, removeButton, colorPreview, hexInput) : List.of(cycleButton, removeButton);
             this.narratables = new ArrayList<>(widgets);
-            this.narratables.add(0, new NarratableEntry() {
+            this.narratables.addFirst(new NarratableEntry() {
                 @Override
                 public NarrationPriority narrationPriority() {
                     return NarrationPriority.HOVERED;
@@ -398,20 +389,19 @@ public class ColorOverridesScreen extends BaseConfigScreen {
 
             int removeX = x + entryWidth - 18;
             int cycleX = modeLast ? x + entryWidth - 5 - 70 : removeX - 70 - 5;
-            int cycleY = y + (entryHeight - WIDGET_HEIGHT) / 2;
-            cycleButton.setPosition(cycleX, cycleY);
+            int previewY = y + (entryHeight - WIDGET_HEIGHT) / 2;
+            cycleButton.setPosition(cycleX, previewY);
             cycleButton.render(context, mouseX, mouseY, tickDelta);
 
             int leftX = cycleX;
             if (showHex) {
                 int hexX = cycleX - 80 - 5;
-                int hexY = cycleY + 2;
+                int hexY = previewY + 2;
                 hexInput.setPosition(hexX, hexY);
                 hexInput.setWidth(80);
                 hexInput.render(context, mouseX, mouseY, tickDelta);
 
                 int previewX = hexX - PREVIEW_SIZE - PREVIEW_GAP;
-                int previewY = cycleY;
                 colorPreview.setPosition(previewX, previewY);
                 colorPreview.render(context, mouseX, mouseY, tickDelta);
 
@@ -436,7 +426,7 @@ public class ColorOverridesScreen extends BaseConfigScreen {
             int removeY = y + (entryHeight - 13) / 2;
             removeButton.setPosition(removeX, removeY);
             removeButton.render(context, mouseX, mouseY, tickDelta);
-            context.drawCenteredString(font, "\u00d7", removeX + 7, removeY + 3, 0xFFFFFFFF);
+            context.drawCenteredString(font, "×", removeX + 7, removeY + 3, 0xFFFFFFFF);
         }
 
         @Override

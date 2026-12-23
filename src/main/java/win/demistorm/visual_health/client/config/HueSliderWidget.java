@@ -31,10 +31,6 @@ public class HueSliderWidget extends AbstractSliderButton {
         this.onHueChange = onHueChange;
     }
 
-    public float getHue() {
-        return (float) value;
-    }
-
     public void setValue(float hue) {
         this.value = Mth.clamp(hue, 0.0, 1.0);
     }

@@ -184,7 +184,7 @@ public class ColorPickerScreen extends Screen {
         drawCenteredLabel(graphics, "Selected:", rightX, rcw, y);
         y += font.lineHeight + LABEL_GAP;
         int currentRgb = Color.HSBtoRGB(hue, saturation, brightness);
-        drawColorPreview(graphics, previewX, y, 0xFF000000 | (currentRgb & 0xFFFFFFFF));
+        drawColorPreview(graphics, previewX, y, 0xFF000000 | (currentRgb));
         //? if 1.20.1 {
         /*super.render(graphics, mouseX, mouseY, delta);
         *///?}
