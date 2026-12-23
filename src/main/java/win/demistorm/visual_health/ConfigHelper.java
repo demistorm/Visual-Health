@@ -2,6 +2,9 @@ package win.demistorm.visual_health;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -17,16 +20,21 @@ public final class ConfigHelper {
         WHITE
     }
 
+    public enum PlayerDamage {
+        ON,
+        OFF,
+        ONLY
+    }
+
     public static final class Data {
         public int woundDensityPercentage = 50;
         public int damageTierCount = 5;
 
         public boolean damagePassiveMobs = true;
         public boolean damageVillagers = false;
-        public boolean damagePlayers = true;
+        public PlayerDamage playerDamage = PlayerDamage.ON;
         public boolean drawOnOptifineEmissives = false;
         public boolean playerSampledDamage = false;
-        public boolean playerDamageOnly = false;
         public DamageColor damageColor = DamageColor.RED;
 
         public Map<String, String> colorOverrides = new LinkedHashMap<>();
@@ -52,18 +60,49 @@ public final class ConfigHelper {
         copyInto(loaded);
         win.demistorm.visual_health.client.entitymappings.EntityDamageColors.applyUserOverrides(INSTANCE.colorOverrides);
         VisualHealth.LOGGER.info("Visual Health config loaded: {}% wound density, {} tiers, passive mobs: {}, villagers: {}, players: {}, color: {}",
-                INSTANCE.woundDensityPercentage, INSTANCE.damageTierCount, INSTANCE.damagePassiveMobs, INSTANCE.damageVillagers, INSTANCE.damagePlayers, INSTANCE.damageColor);
+                INSTANCE.woundDensityPercentage, INSTANCE.damageTierCount, INSTANCE.damagePassiveMobs, INSTANCE.damageVillagers, INSTANCE.playerDamage, INSTANCE.damageColor);
     }
 
     private static Data read() {
         try {
             if (Files.exists(CONFIG_FILE)) {
-                return fromJson(Files.readString(CONFIG_FILE));
+                String json = Files.readString(CONFIG_FILE);
+                Data loaded = fromJson(json);
+                if (loaded == null) {
+                    return new Data();
+                }
+                applyLegacyPlayerDamage(loaded, json);
+                return loaded;
             }
         } catch (IOException e) {
             VisualHealth.LOGGER.error("Failed to read Visual Health config, using defaults", e);
         }
         return new Data();
+    }
+
+    // (TEMP) Probably remove this in a year or so when all players have likely updated already
+    private static void applyLegacyPlayerDamage(Data data, String json) {
+        JsonElement element = JsonParser.parseString(json);
+        if (!element.isJsonObject()) {
+            return;
+        }
+        JsonObject object = element.getAsJsonObject();
+        if (data.playerDamage == null) {
+            data.playerDamage = PlayerDamage.ON;
+        }
+        if (object.has("playerDamage") || (!object.has("damagePlayers") && !object.has("playerDamageOnly"))) {
+            return;
+        }
+        if (legacyFlag(object, "playerDamageOnly", false)) {
+            data.playerDamage = PlayerDamage.ONLY;
+        } else {
+            data.playerDamage = legacyFlag(object, "damagePlayers", true) ? PlayerDamage.ON : PlayerDamage.OFF;
+        }
+    }
+
+    private static boolean legacyFlag(JsonObject object, String key, boolean fallback) {
+        JsonElement element = object.get(key);
+        return element != null && element.isJsonPrimitive() ? element.getAsBoolean() : fallback;
     }
 
     public static void write(Data d) {
@@ -81,10 +120,9 @@ public final class ConfigHelper {
         ConfigHelper.INSTANCE.damageTierCount = Math.max(2, Math.min(10, from.damageTierCount));
         ConfigHelper.INSTANCE.damagePassiveMobs = from.damagePassiveMobs;
         ConfigHelper.INSTANCE.damageVillagers = from.damageVillagers;
-        ConfigHelper.INSTANCE.damagePlayers = from.damagePlayers;
+        ConfigHelper.INSTANCE.playerDamage = from.playerDamage;
         ConfigHelper.INSTANCE.drawOnOptifineEmissives = from.drawOnOptifineEmissives;
         ConfigHelper.INSTANCE.playerSampledDamage = from.playerSampledDamage;
-        ConfigHelper.INSTANCE.playerDamageOnly = from.playerDamageOnly;
         ConfigHelper.INSTANCE.damageColor = from.damageColor;
         ConfigHelper.INSTANCE.colorOverrides = new LinkedHashMap<>(from.colorOverrides);
     }

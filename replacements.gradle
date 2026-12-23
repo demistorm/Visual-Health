@@ -98,7 +98,7 @@ stonecutter {
         replace "import net.minecraft.client.gui.GuiGraphics;", "import net.minecraft.client.gui.GuiGraphicsExtractor;"
         replace "public void render(GuiGraphics ", "public void extractRenderState(GuiGraphicsExtractor "
         replace "public void renderContent(GuiGraphics ", "public void extractContent(GuiGraphicsExtractor "
-        replace "private void renderEntry(GuiGraphics ", "private void renderEntry(GuiGraphicsExtractor "
+        replace "void renderRow(GuiGraphics ", "void renderRow(GuiGraphicsExtractor "
         replace "renderWidget(GuiGraphics ", "extractWidgetRenderState(GuiGraphicsExtractor "
         replace "(GuiGraphics graphics", "(GuiGraphicsExtractor graphics"
         replace ".render(context, mouseX, mouseY, ", ".extractRenderState(context, mouseX, mouseY, "

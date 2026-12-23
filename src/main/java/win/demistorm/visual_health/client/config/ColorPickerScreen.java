@@ -222,7 +222,7 @@ public class ColorPickerScreen extends Screen {
     *///?} else {
     @Override
     public boolean keyPressed(KeyEvent keyEvent) {
-        if (hexInput.isFocused() && (keyEvent.key() == 257 || keyEvent.key() == 335)) {
+        if (hexInput.isFocused() && keyEvent.isConfirmation()) {
             hexInput.setFocused(false);
             return true;
         }

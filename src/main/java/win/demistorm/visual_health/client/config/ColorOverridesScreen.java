@@ -1,48 +1,71 @@
 package win.demistorm.visual_health.client.config;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.ContainerObjectSelectionList;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarratableEntry;
+import net.minecraft.client.gui.narration.NarratedElementType;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 //? if >=1.21.2 {
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.CharacterEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 //?}
 import net.minecraft.network.chat.Component;
 import win.demistorm.visual_health.ConfigHelper;
 import win.demistorm.visual_health.VisualHealth;
 import win.demistorm.visual_health.client.entitymappings.EntityDamageColors;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
-public class ColorOverridesScreen extends Screen {
-    private final Screen parent;
+public class ColorOverridesScreen extends BaseConfigScreen {
+    private static final String[] MODES = {"RED", "BLACK", "WHITE", "CUSTOM", "EMISSIVE", "DISABLED"};
+    static final Component MODE_TOOLTIP = Component.literal(
+            "RED/BLACK/WHITE: Preset colors\n" +
+            "CUSTOM: Enter a hex color code\n" +
+            "EMISSIVE: Custom color that glows\n" +
+            "DISABLED: No damage rendering");
+    private static final int WIDGET_HEIGHT = 20;
+
     private final Minecraft client = Minecraft.getInstance();
+    private final Map<String, String> overrides;
+    private final OverrideEntry.Host host = new OverrideEntry.Host() {
+        @Override
+        public Map<String, String> edited() {
+            return overrides;
+        }
+
+        @Override
+        public void changed() {
+            overrideList.updateEntries();
+        }
+
+        @Override
+        public void pickColor(String currentHex, Consumer<String> onSave) {
+            client.setScreen(new ColorPickerScreen(ColorOverridesScreen.this, currentHex, onSave));
+        }
+    };
 
     private EditBox entityIdInput;
     private OverrideListWidget overrideList;
-    private EditBox focusedHexInput = null;
-    private String focusedHexEntityId = null;
     private boolean showInvalidText = false;
 
-    private final Map<String, String> overrides;
-
-    private static final String[] MODES = {"RED", "BLACK", "WHITE", "CUSTOM", "EMISSIVE", "DISABLED"};
-    private static final int WIDGET_HEIGHT = 20;
-
     protected ColorOverridesScreen(Screen parent) {
-        super(Component.literal("Color Overrides"));
-        this.parent = parent;
+        super(Component.literal("Color Overrides"), parent);
         this.overrides = new LinkedHashMap<>(ConfigHelper.INSTANCE.colorOverrides);
     }
 
     @Override
-    protected void init() {
+    protected void addRows() {
         showInvalidText = false;
         int topY = 40;
 
@@ -60,19 +83,21 @@ public class ColorOverridesScreen extends Screen {
         int listBottom = height - 45;
         overrideList = new OverrideListWidget(client, width, listTopY, listBottom);
         overrideList.updateEntries();
-        addWidget(overrideList);
+        addRenderableWidget(overrideList);
+    }
 
-        addRenderableWidget(
-                Button.builder(Component.literal("Done"), btn -> {
-                    flushFocusedHex();
-                    ConfigHelper.INSTANCE.colorOverrides = new LinkedHashMap<>(overrides);
-                    ConfigHelper.save();
-                    EntityDamageColors.applyUserOverrides(ConfigHelper.INSTANCE.colorOverrides);
-                    ConfigHelper.clearTextureCaches();
-                    VisualHealth.LOGGER.info("Color overrides saved: {} entries", overrides.size());
-                    client.setScreen(parent);
-                }).bounds(width / 2 - 100, height - 30, 200, 20)
-                        .build());
+    @Override
+    protected void onDone() {
+        ConfigHelper.INSTANCE.colorOverrides = new LinkedHashMap<>(overrides);
+        ConfigHelper.save();
+        EntityDamageColors.applyUserOverrides(ConfigHelper.INSTANCE.colorOverrides);
+        ConfigHelper.clearTextureCaches();
+        VisualHealth.LOGGER.info("Color overrides saved: {} entries", overrides.size());
+    }
+
+    @Override
+    protected int titleY() {
+        return 10;
     }
 
     private void addEntity() {
@@ -92,25 +117,20 @@ public class ColorOverridesScreen extends Screen {
     }
 
     private void removeEntity(String entityId) {
-        if (focusedHexInput != null) {
-            focusedHexInput.setFocused(false);
-        }
-        if (entityId.equals(focusedHexEntityId)) {
-            focusedHexInput = null;
-            focusedHexEntityId = null;
-        }
-        overrides.remove(entityId);
+        removeOverride(overrides, entityId);
         overrideList.updateEntries();
     }
 
     private void cycleMode(String entityId) {
-        if (focusedHexInput != null && entityId.equals(focusedHexEntityId)) {
-            flushFocusedHex();
-            focusedHexInput.setFocused(false);
-            focusedHexInput = null;
-            focusedHexEntityId = null;
-        }
+        cycleOverride(overrides, entityId);
+        overrideList.updateEntries();
+    }
 
+    private static void removeOverride(Map<String, String> overrides, String entityId) {
+        overrides.remove(entityId);
+    }
+
+    private static void cycleOverride(Map<String, String> overrides, String entityId) {
         String current = overrides.getOrDefault(entityId, "RED");
         String baseMode = parseMode(current);
         int idx = indexOf(MODES, baseMode);
@@ -126,20 +146,13 @@ public class ColorOverridesScreen extends Screen {
         overrides.put(entityId, nextMode.equals("RED") || nextMode.equals("BLACK") || nextMode.equals("WHITE") || nextMode.equals("DISABLED")
                 ? nextMode
                 : nextMode + ":" + currentHex);
-        overrideList.updateEntries();
     }
 
-    private void setHex(String entityId, String hex) {
+    private static void setOverrideHex(Map<String, String> overrides, String entityId, String hex) {
         String current = overrides.getOrDefault(entityId, "RED");
         String baseMode = parseMode(current);
         if (baseMode.equals("CUSTOM") || baseMode.equals("EMISSIVE")) {
             overrides.put(entityId, baseMode + ":" + hex);
-        }
-    }
-
-    private void flushFocusedHex() {
-        if (focusedHexInput != null && focusedHexEntityId != null) {
-            setHex(focusedHexEntityId, focusedHexInput.getValue().trim());
         }
     }
 
@@ -167,29 +180,17 @@ public class ColorOverridesScreen extends Screen {
         return 0;
     }
 
-    @Override
+    //? if 1.20.1 {
+    /*@Override
     public void tick() {
-        //? if 1.20.1 {
-        /*entityIdInput.tick();
-        if (focusedHexInput != null) {
-            if (entityIdInput.isFocused()) {
-                flushFocusedHex();
-                focusedHexInput.setFocused(false);
-                focusedHexInput = null;
-                focusedHexEntityId = null;
-            } else {
-                focusedHexInput.tick();
-            }
+        super.tick();
+        entityIdInput.tick();
+        for (OverrideEntry entry : overrideList.children()) {
+            entry.tick();
         }
-        *///?} else {
-        if (focusedHexInput != null && entityIdInput.isFocused()) {
-            flushFocusedHex();
-            focusedHexInput.setFocused(false);
-            focusedHexInput = null;
-            focusedHexEntityId = null;
-        }
-        //?}
     }
+
+    *///?}
 
     //? if <1.21.2 {
     /*@Override
@@ -198,66 +199,22 @@ public class ColorOverridesScreen extends Screen {
             addEntity();
             return true;
         }
-        if (focusedHexInput != null) {
-            if (focusedHexInput.keyPressed(keyCode, scanCode, modifiers)) return true;
-        }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
     *///?} else {
     @Override
     public boolean keyPressed(KeyEvent keyEvent) {
-        if (entityIdInput.isFocused() && (keyEvent.key() == 257 || keyEvent.key() == 335)) {
+        if (entityIdInput.isFocused() && keyEvent.isConfirmation()) {
             addEntity();
             return true;
-        }
-        if (focusedHexInput != null) {
-            if (focusedHexInput.keyPressed(keyEvent)) return true;
         }
         return super.keyPressed(keyEvent);
     }
     //?}
 
-    //? if <1.21.2 {
-    /*@Override
-    public boolean charTyped(char codePoint, int modifiers) {
-        if (focusedHexInput != null) {
-            if (focusedHexInput.charTyped(codePoint, modifiers)) return true;
-        }
-        return super.charTyped(codePoint, modifiers);
-    }
-    *///?} else {
-    @Override
-    public boolean charTyped(CharacterEvent characterEvent) {
-        if (focusedHexInput != null) {
-            if (focusedHexInput.charTyped(characterEvent)) return true;
-        }
-        return super.charTyped(characterEvent);
-    }
-    //?}
-
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        //? if <1.21.2 {
-        /*renderBackground(context, mouseX, mouseY, delta);
-        *///?}
-        //? if 1.20.1 {
-        /*if (overrideList != null) {
-            overrideList.render(context, mouseX, mouseY, delta);
-        }
-        *///?}
-        //? if <26.2 {
         super.render(context, mouseX, mouseY, delta);
-        //?}
-        //? if >1.20.1 {
-        if (overrideList != null) {
-            overrideList.render(context, mouseX, mouseY, delta);
-        }
-        //?}
-        //? if >=26.2 {
-        /*super.render(context, mouseX, mouseY, delta);
-        *///?}
-
-        context.drawCenteredString(font, title, width / 2, 10, 0xFFFFFFFF);
         context.drawString(font, "Add Entity ID:", 20, 28, 0xFFFFFFFF);
         if (showInvalidText) {
             int topY = 40;
@@ -267,7 +224,7 @@ public class ColorOverridesScreen extends Screen {
         context.drawString(font, "(" + overrides.size() + " entries)", 140, overrideList.getTopY() - 15, 0xFFAAAAAA);
     }
 
-    private class OverrideListWidget extends ObjectSelectionList<OverrideListWidget.OverrideEntry> {
+    private class OverrideListWidget extends ContainerObjectSelectionList<OverrideEntry> {
 
         public OverrideListWidget(Minecraft client, int width, int y, int bottom) {
             super(client, width, bottom - y, y, WIDGET_HEIGHT + 4);
@@ -300,13 +257,10 @@ public class ColorOverridesScreen extends Screen {
         *///?}
 
         public void updateEntries() {
+            setFocused(null);
             clearEntries();
-            int index = 0;
             for (String entityId : overrides.keySet()) {
-                OverrideEntry entry = new OverrideEntry(entityId);
-                entry.rowIndex = index;
-                addEntry(entry);
-                index++;
+                addEntry(new OverrideEntry(entityId, host, "", false));
             }
         }
 
@@ -314,219 +268,185 @@ public class ColorOverridesScreen extends Screen {
         public int getRowWidth() {
             return width - 20;
         }
+    }
+
+    public static final class OverrideEntry extends ContainerObjectSelectionList.Entry<OverrideEntry> {
+        public interface Host {
+            Map<String, String> edited();
+
+            void changed();
+
+            void pickColor(String currentHex, Consumer<String> onSave);
+        }
+
+        private static final int PREVIEW_SIZE = 20;
+        private static final int PREVIEW_GAP = 3;
+
+        private final Font font = Minecraft.getInstance().font;
+        private final String entityId;
+        private final Host host;
+        private final String label;
+        private final boolean modeLast;
+        private final Button cycleButton;
+        private final Button removeButton;
+        private final Button colorPreview;
+        private final EditBox hexInput;
+        private final List<AbstractWidget> widgets;
+        private final List<NarratableEntry> narratables;
+        private final String mode;
+        private final String hexValue;
+
+        public OverrideEntry(String entityId, Host host, String labelPrefix, boolean modeLast) {
+            this.entityId = entityId;
+            this.host = host;
+            this.label = labelPrefix + entityId;
+            this.modeLast = modeLast;
+
+            String raw = host.edited().getOrDefault(entityId, "RED");
+            this.mode = parseMode(raw);
+            this.hexValue = parseHex(raw);
+
+            this.cycleButton = Button.builder(Component.literal(mode), btn -> {
+                cycleOverride(host.edited(), entityId);
+                host.changed();
+            })
+                    .bounds(0, 0, 70, WIDGET_HEIGHT)
+                    .tooltip(Tooltip.create(MODE_TOOLTIP))
+                    .build();
+
+            this.removeButton = Button.builder(Component.literal(""), btn -> {
+                removeOverride(host.edited(), entityId);
+                host.changed();
+            })
+                    .bounds(0, 0, 13, 13)
+                    .tooltip(Tooltip.create(Component.literal("Remove " + entityId)))
+                    .build();
+
+            this.colorPreview = Button.builder(Component.literal(""), btn -> openColorPicker())
+                    .bounds(0, 0, PREVIEW_SIZE, PREVIEW_SIZE)
+                    .tooltip(Tooltip.create(Component.literal("Pick a color")))
+                    .build();
+
+            this.hexInput = new EditBox(font, 0, 0, 80, WIDGET_HEIGHT - 4, Component.literal("Hex"));
+            this.hexInput.setHint(Component.literal("FF0000"));
+            this.hexInput.setMaxLength(6);
+            if (hexValue != null) {
+                this.hexInput.setValue(hexValue);
+            }
+            this.hexInput.setResponder(value -> {
+                String filtered = value.replaceAll("[^0-9a-fA-F]", "");
+                if (!filtered.equals(value)) {
+                    this.hexInput.setValue(filtered);
+                }
+                setOverrideHex(host.edited(), entityId, filtered);
+            });
+
+            boolean showHex = mode.equals("CUSTOM") || mode.equals("EMISSIVE");
+            this.widgets = showHex ? List.of(cycleButton, removeButton, colorPreview, hexInput) : List.of(cycleButton, removeButton);
+            this.narratables = new ArrayList<>(widgets);
+            this.narratables.add(0, new NarratableEntry() {
+                @Override
+                public NarrationPriority narrationPriority() {
+                    return NarrationPriority.HOVERED;
+                }
+
+                @Override
+                public void updateNarration(NarrationElementOutput output) {
+                    output.add(NarratedElementType.TITLE, Component.literal(entityId + " - " + mode));
+                }
+            });
+        }
+
+        private void openColorPicker() {
+            String fallback = resolveHardcodedHex(entityId);
+            String currentHex = hexValue != null && !hexValue.isEmpty() ? hexValue : (fallback != null ? fallback : "FF0000");
+            host.pickColor(currentHex, newHex -> setOverrideHex(host.edited(), entityId, newHex));
+        }
+
+        //? if 1.20.1 {
+        /*public void tick() {
+            hexInput.tick();
+        }
+
+        *///?}
 
         //? if <1.21.2 {
         /*@Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (!this.isMouseOver(mouseX, mouseY)) return false;
-            for (OverrideEntry entry : this.children()) {
-                if (entry.mouseClicked(mouseX, mouseY, button)) return true;
-            }
-            if (focusedHexInput != null) {
-                focusedHexInput.setFocused(false);
-                focusedHexInput = null;
-                focusedHexEntityId = null;
-            }
-            return super.mouseClicked(mouseX, mouseY, button);
+        public void render(GuiGraphics context, int index, int top, int left, int entryWidth, int entryHeight,
+                           int mouseX, int mouseY, boolean hovered, float tickDelta) {
+            renderRow(context, left, top, entryWidth, entryHeight, mouseX, mouseY, tickDelta);
         }
         *///?} else {
         @Override
-        public boolean mouseClicked(MouseButtonEvent mouseButtonEvent, boolean bl) {
-            if (!this.isMouseOver(mouseButtonEvent.x(), mouseButtonEvent.y())) return false;
-            for (OverrideEntry entry : this.children()) {
-                if (entry.mouseClicked(mouseButtonEvent, bl)) return true;
-            }
-            if (focusedHexInput != null) {
-                focusedHexInput.setFocused(false);
-                focusedHexInput = null;
-                focusedHexEntityId = null;
-            }
-            return super.mouseClicked(mouseButtonEvent, bl);
+        public void renderContent(GuiGraphics context, int mouseX, int mouseY, boolean hovered, float tickDelta) {
+            renderRow(context, getX(), getY(), getWidth(), getHeight(), mouseX, mouseY, tickDelta);
         }
         //?}
 
-        public class OverrideEntry extends ObjectSelectionList.Entry<OverrideEntry> {
-            private static final int PREVIEW_SIZE = 20;
-            private static final int PREVIEW_GAP = 3;
+        public void renderRow(GuiGraphics context, int x, int y, int entryWidth, int entryHeight,
+                              int mouseX, int mouseY, float tickDelta) {
+            boolean showHex = mode.equals("CUSTOM") || mode.equals("EMISSIVE");
 
-            private final String entityId;
-            private final Button cycleButton;
-            private final Button removeButton;
-            private final Button colorPreview;
-            private final EditBox hexInput;
-            private final String mode;
-            private final String hexValue;
-            private int rowIndex;
-
-            OverrideEntry(String entityId) {
-                this.entityId = entityId;
-
-                String raw = overrides.getOrDefault(entityId, "RED");
-                this.mode = parseMode(raw);
-                this.hexValue = parseHex(raw);
-
-                Component tooltip = Component.literal(
-                                "RED/BLACK/WHITE: Preset colors\n" +
-                                "CUSTOM: Enter a hex color code\n" +
-                                "EMISSIVE: Custom color that glows\n" +
-                                "DISABLED: No damage rendering");
-
-                this.cycleButton = Button.builder(
-                                Component.literal(mode),
-                                btn -> cycleMode(entityId))
-                        .bounds(0, 0, 70, WIDGET_HEIGHT)
-                        .tooltip(Tooltip.create(tooltip))
-                        .build();
-
-                this.removeButton = Button.builder(
-                                Component.literal(""),
-                                btn -> removeEntity(entityId))
-                        .bounds(0, 0, 13, 13)
-                        .tooltip(Tooltip.create(Component.literal("Remove " + entityId)))
-                        .build();
-
-                this.colorPreview = Button.builder(
-                                Component.literal(""),
-                                btn -> openColorPicker())
-                        .bounds(0, 0, PREVIEW_SIZE, PREVIEW_SIZE)
-                        .tooltip(Tooltip.create(Component.literal("Pick a color")))
-                        .build();
-
-                this.hexInput = new EditBox(font, 0, 0, 80, WIDGET_HEIGHT - 4, Component.literal("Hex"));
-                this.hexInput.setHint(Component.literal("FF0000"));
-                this.hexInput.setMaxLength(6);
-                if (hexValue != null) {
-                    this.hexInput.setValue(hexValue);
-                }
-                this.hexInput.setResponder(value -> {
-                    String filtered = value.replaceAll("[^0-9a-fA-F]", "");
-                    if (!filtered.equals(value)) {
-                        this.hexInput.setValue(filtered);
-                    }
-                    setHex(entityId, filtered);
-                });
+            String display = label;
+            int fixedRightWidth = 70 + 13 + 20;
+            if (showHex) fixedRightWidth += 80 + PREVIEW_SIZE + PREVIEW_GAP * 2 + 5;
+            int maxLabelWidth = entryWidth - fixedRightWidth;
+            if (font.width(display) > maxLabelWidth) {
+                display = font.plainSubstrByWidth(display, maxLabelWidth - 15) + "...";
             }
+            context.drawString(font, display, x + 5, y + 6, 0xFFFFFFFF);
 
-            private void openColorPicker() {
-                String fallback = resolveHardcodedHex(entityId);
-                String currentHex = hexValue != null && !hexValue.isEmpty() ? hexValue : (fallback != null ? fallback : "FF0000");
-                client.setScreen(new ColorPickerScreen(ColorOverridesScreen.this, currentHex, newHex -> {
-                    String current = overrides.getOrDefault(entityId, "RED");
-                    String baseMode = parseMode(current);
-                    if (baseMode.equals("CUSTOM") || baseMode.equals("EMISSIVE")) {
-                        overrides.put(entityId, baseMode + ":" + newHex);
-                    }
-                }));
-            }
+            int removeX = x + entryWidth - 18;
+            int cycleX = modeLast ? x + entryWidth - 5 - 70 : removeX - 70 - 5;
+            int cycleY = y + (entryHeight - WIDGET_HEIGHT) / 2;
+            cycleButton.setPosition(cycleX, cycleY);
+            cycleButton.render(context, mouseX, mouseY, tickDelta);
 
-            //? if <1.21.2 {
-            /*@Override
-            public void render(GuiGraphics context, int index, int y, int x, int entryWidth, int entryHeight,
-                               int mouseX, int mouseY, boolean hovered, float tickDelta) {
-                renderEntry(context, x, y, entryWidth, entryHeight, mouseX, mouseY, tickDelta);
-            }
-            *///?} else {
-            @Override
-            public void renderContent(GuiGraphics context, int mouseX, int mouseY, boolean hovered, float tickDelta) {
-                renderEntry(context, getX(), getY(), getWidth(), getHeight(), mouseX, mouseY, tickDelta);
-            }
-            //?}
+            int leftX = cycleX;
+            if (showHex) {
+                int hexX = cycleX - 80 - 5;
+                int hexY = cycleY + 2;
+                hexInput.setPosition(hexX, hexY);
+                hexInput.setWidth(80);
+                hexInput.render(context, mouseX, mouseY, tickDelta);
 
-            private void renderEntry(GuiGraphics context, int x, int y, int entryWidth, int entryHeight,
-                                     int mouseX, int mouseY, float tickDelta) {
-                boolean showHex = mode.equals("CUSTOM") || mode.equals("EMISSIVE");
+                int previewX = hexX - PREVIEW_SIZE - PREVIEW_GAP;
+                int previewY = cycleY;
+                colorPreview.setPosition(previewX, previewY);
+                colorPreview.render(context, mouseX, mouseY, tickDelta);
 
-                String display = entityId;
-                int fixedRightWidth = 70 + 13 + 20;
-                if (showHex) fixedRightWidth += 80 + PREVIEW_SIZE + PREVIEW_GAP * 2 + 5;
-                int maxLabelWidth = entryWidth - fixedRightWidth;
-                if (font.width(display) > maxLabelWidth) {
-                    display = font.plainSubstrByWidth(display, maxLabelWidth - 15) + "...";
-                }
-                context.drawString(font, display, x + 5, y + 6, 0xFFFFFFFF);
-
-                int removeX = x + entryWidth - 18;
-                int removeY = y + (entryHeight - 13) / 2;
-                removeButton.setPosition(removeX, removeY);
-                removeButton.render(context, mouseX, mouseY, tickDelta);
-                context.drawCenteredString(font, "\u00d7", removeX + 7, removeY + 3, 0xFFFFFFFF);
-
-                int cycleX = removeX - 70 - 5;
-                int cycleY = y + (entryHeight - WIDGET_HEIGHT) / 2;
-                cycleButton.setPosition(cycleX, cycleY);
-                cycleButton.render(context, mouseX, mouseY, tickDelta);
-
-                if (showHex) {
-                    int hexX = cycleX - 80 - 5;
-                    int hexY = cycleY + 2;
-                    hexInput.setPosition(hexX, hexY);
-                    hexInput.setWidth(80);
-                    hexInput.render(context, mouseX, mouseY, tickDelta);
-
-                    int previewX = hexX - PREVIEW_SIZE - PREVIEW_GAP;
-                    int previewY = cycleY;
-                    colorPreview.setPosition(previewX, previewY);
-                    colorPreview.render(context, mouseX, mouseY, tickDelta);
-
-                    String hex = hexInput.getValue().trim();
-                    int fillColor;
-                    if (hex.length() == 6) {
-                        try {
-                            fillColor = 0xFF000000 | Integer.parseInt(hex, 16);
-                        } catch (NumberFormatException e) {
-                            fillColor = 0xFF808080;
-                        }
-                    } else {
+                String hex = hexInput.getValue().trim();
+                int fillColor;
+                if (hex.length() == 6) {
+                    try {
+                        fillColor = 0xFF000000 | Integer.parseInt(hex, 16);
+                    } catch (NumberFormatException e) {
                         fillColor = 0xFF808080;
                     }
-                    context.fill(previewX + 2, previewY + 2, previewX + PREVIEW_SIZE - 2, previewY + PREVIEW_SIZE - 2, fillColor);
+                } else {
+                    fillColor = 0xFF808080;
                 }
+                context.fill(previewX + 2, previewY + 2, previewX + PREVIEW_SIZE - 2, previewY + PREVIEW_SIZE - 2, fillColor);
+                leftX = previewX;
             }
 
-            //? if <1.21.2 {
-            /*@Override
-            public boolean mouseClicked(double mouseX, double mouseY, int button) {
-                if (cycleButton.mouseClicked(mouseX, mouseY, button)) return true;
-                if (removeButton.mouseClicked(mouseX, mouseY, button)) return true;
-                if (mode.equals("CUSTOM") || mode.equals("EMISSIVE")) {
-                    if (colorPreview.mouseClicked(mouseX, mouseY, button)) return true;
-                    if (hexInput.mouseClicked(mouseX, mouseY, button)) {
-                        if (focusedHexInput != null) {
-                            focusedHexInput.setFocused(false);
-                        }
-                        focusedHexInput = hexInput;
-                        focusedHexEntityId = entityId;
-                        hexInput.setFocused(true);
-                        return true;
-                    }
-                }
-                return false;
+            if (modeLast) {
+                removeX = leftX - 5 - 13;
             }
-            *///?} else {
-            @Override
-            public boolean mouseClicked(MouseButtonEvent mouseButtonEvent, boolean bl) {
-                if (cycleButton.mouseClicked(mouseButtonEvent, bl)) return true;
-                if (removeButton.mouseClicked(mouseButtonEvent, bl)) return true;
-                if (mode.equals("CUSTOM") || mode.equals("EMISSIVE")) {
-                    if (colorPreview.mouseClicked(mouseButtonEvent, bl)) return true;
-                    if (hexInput.mouseClicked(mouseButtonEvent, bl)) {
-                        if (focusedHexInput != null) {
-                            focusedHexInput.setFocused(false);
-                        }
-                        focusedHexInput = hexInput;
-                        focusedHexEntityId = entityId;
-                        hexInput.setFocused(true);
-                        return true;
-                    }
-                }
-                return false;
-            }
-            //?}
+            int removeY = y + (entryHeight - 13) / 2;
+            removeButton.setPosition(removeX, removeY);
+            removeButton.render(context, mouseX, mouseY, tickDelta);
+            context.drawCenteredString(font, "\u00d7", removeX + 7, removeY + 3, 0xFFFFFFFF);
+        }
 
-            @Override
-            public Component getNarration() {
-                return Component.literal(entityId + " - " + mode);
-            }
+        @Override
+        public List<? extends GuiEventListener> children() {
+            return widgets;
+        }
+
+        @Override
+        public List<? extends NarratableEntry> narratables() {
+            return narratables;
         }
     }
 }

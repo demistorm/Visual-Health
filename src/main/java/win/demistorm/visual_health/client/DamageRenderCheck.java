@@ -12,6 +12,7 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import win.demistorm.visual_health.ConfigHelper;
+import win.demistorm.visual_health.ConfigHelper.PlayerDamage;
 import win.demistorm.visual_health.client.entitymappings.EntityDamageColors;
 
 import java.util.EnumSet;
@@ -40,8 +41,9 @@ public final class DamageRenderCheck {
         }
 
         if (set.contains(DamageCheck.CONFIG)) {
-            if (entity instanceof Player) return ConfigHelper.INSTANCE.damagePlayers;
-            if (ConfigHelper.INSTANCE.playerDamageOnly) return false;
+            PlayerDamage playerDamage = ConfigHelper.INSTANCE.playerDamage;
+            if (entity instanceof Player) return playerDamage != PlayerDamage.OFF;
+            if (playerDamage == PlayerDamage.ONLY) return false;
             MobCategory category = entity.getType().getCategory();
             boolean isMonster = category == MobCategory.MONSTER;
             if (!isMonster && !ConfigHelper.INSTANCE.damagePassiveMobs) return false;
@@ -56,7 +58,7 @@ public final class DamageRenderCheck {
     }
 
     public static boolean shouldRenderCorpseDamage() {
-        if (!ConfigHelper.INSTANCE.damagePlayers) return false;
+        if (ConfigHelper.INSTANCE.playerDamage == PlayerDamage.OFF) return false;
         return !EntityDamageColors.isDisabled(EntityType.PLAYER);
     }
 
