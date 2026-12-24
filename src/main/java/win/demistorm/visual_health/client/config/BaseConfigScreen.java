@@ -121,7 +121,7 @@ public abstract class BaseConfigScreen extends Screen {
 
     private void resetAll() {
         ConfigEntries.resetAll(ConfigHelper.INSTANCE);
-        ConfigHelper.INSTANCE.colorOverrides = new LinkedHashMap<>();
+        ConfigHelper.INSTANCE.colorOverrides = ConfigHelper.defaultOverrides();
         buttons.syncAll();
     }
 

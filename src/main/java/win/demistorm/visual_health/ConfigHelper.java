@@ -37,7 +37,7 @@ public final class ConfigHelper {
         public boolean playerSampledDamage = false;
         public DamageColor damageColor = DamageColor.RED;
 
-        public Map<String, String> colorOverrides = new LinkedHashMap<>();
+        public Map<String, String> colorOverrides = defaultOverrides();
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -45,6 +45,13 @@ public final class ConfigHelper {
     private static final Path CONFIG_FILE = CONFIG_DIR.resolve("visualhealth.json");
 
     public static final Data INSTANCE = new Data();
+
+    public static Map<String, String> defaultOverrides() {
+        Map<String, String> overrides = new LinkedHashMap<>();
+        overrides.put("minecraft:zombie", "CUSTOM:863B22");
+        overrides.put("minecraft:enderman", "EMISSIVE:D080FF");
+        return overrides;
+    }
 
     private static String toJson(Data d) {
         return GSON.toJson(d);
