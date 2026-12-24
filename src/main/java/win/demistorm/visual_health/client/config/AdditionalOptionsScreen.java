@@ -107,7 +107,11 @@ public class AdditionalOptionsScreen extends BaseConfigScreen {
     /*@Override
     public void tick() {
         super.tick();
-        searchBox.tick();
+        for (GuiEventListener listener : children()) {
+            if (listener instanceof EditBox box) {
+                box.tick();
+            }
+        }
         for (OptionEntry entry : entries) {
             if (entry instanceof OverrideRow row) {
                 row.entry.tick();

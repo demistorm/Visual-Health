@@ -334,8 +334,8 @@ public class ColorOverridesScreen extends BaseConfigScreen {
 
             boolean showHex = mode.equals("CUSTOM") || mode.equals("EMISSIVE");
             this.widgets = showHex ? List.of(cycleButton, removeButton, colorPreview, hexInput) : List.of(cycleButton, removeButton);
-            this.narratables = new ArrayList<>(widgets);
-            this.narratables.addFirst(new NarratableEntry() {
+            this.narratables = new ArrayList<>();
+            this.narratables.add(new NarratableEntry() {
                 @Override
                 public NarrationPriority narrationPriority() {
                     return NarrationPriority.HOVERED;
@@ -346,6 +346,7 @@ public class ColorOverridesScreen extends BaseConfigScreen {
                     output.add(NarratedElementType.TITLE, Component.literal(entityId + " - " + mode));
                 }
             });
+            this.narratables.addAll(widgets);
         }
 
         private void openColorPicker() {
