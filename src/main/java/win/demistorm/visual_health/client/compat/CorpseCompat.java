@@ -78,6 +78,10 @@ public final class CorpseCompat {
         return CORPSE_UUID.get() != null;
     }
 
+    public static UUID activeCorpseUUID() {
+        return CORPSE_UUID.get();
+    }
+
     public static Identifier swapCorpseTexture(Identifier texture) {
         if (!isCorpseActive()) return null;
         if (!DamageRenderCheck.shouldRenderCorpseDamage()) return null;
@@ -104,8 +108,8 @@ public final class CorpseCompat {
         return "minecraft".equals(texture.getNamespace()) && texture.getPath().startsWith("skins/");
     }
 
-    private static int getTintForPlayerCorpse(DamageType damageType, Identifier skinTexture) {
-        int weaponTint = getPlayerCorpseWeaponTint(skinTexture);
+    private static int getTintForPlayerCorpse(DamageType damageType, Identifier skinTexture, UUID corpseUUID) {
+        int weaponTint = getPlayerCorpseWeaponTint(skinTexture, corpseUUID);
 
         if (damageType == DamageType.GENERIC) {
             return TintUtils.blendColors(weaponTint, TintCalculator.BRUISE_BROWN, TintCalculator.BRUISE_BLEND_RATIO);
@@ -114,8 +118,8 @@ public final class CorpseCompat {
         return weaponTint;
     }
 
-    private static int getPlayerCorpseWeaponTint(Identifier skinTexture) {
-        EntityDamageColors.DamageOverride override = EntityDamageColors.getOverride(EntityType.PLAYER);
+    private static int getPlayerCorpseWeaponTint(Identifier skinTexture, UUID corpseUUID) {
+        EntityDamageColors.DamageOverride override = EntityDamageColors.getOverride(EntityType.PLAYER, corpseUUID);
         if (override != null) {
             return override.tintColor();
         }
@@ -142,7 +146,7 @@ public final class CorpseCompat {
                 .composite()
                 .damageTypes(damageTypes)
                 .seed(corpseUUID.getLeastSignificantBits())
-                .tint(type -> getTintForPlayerCorpse(type, baseTexture))
+                .tint(type -> getTintForPlayerCorpse(type, baseTexture, corpseUUID))
                 .generate();
     }
 

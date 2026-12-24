@@ -2,27 +2,30 @@ package win.demistorm.visual_health.client.entitymappings;
 
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import static net.minecraft.world.entity.EntityType.*;
+import net.minecraft.world.entity.LivingEntity;
 import win.demistorm.visual_health.VisualHealth;
 import win.demistorm.visual_health.client.texture.TintUtils;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
 
 public class EntityDamageColors {
 
     public record DamageOverride(int tintColor, boolean isEmissive) {
     }
 
+    static final DamageOverride DISABLED = new DamageOverride(0, false);
+
     private static final Map<EntityType<?>, DamageOverride> OVERRIDE_MAP = new HashMap<>();
-    private static final Map<EntityType<?>, DamageOverride> USER_OVERRIDE_MAP = new HashMap<>();
-    private static final Set<EntityType<?>> DISABLED_OVERRIDE_SET = new HashSet<>();
+    private static volatile OverrideResolver userOverrides = OverrideResolver.empty();
 
     private static final Map<String, Integer> PRESET_COLORS = Map.of(
             "RED", TintUtils.argb(0xFF, 0x9F, 0x00, 0x00),
@@ -43,9 +46,6 @@ public class EntityDamageColors {
         OC(CAVE_SPIDER, "C4D3FF", false);
         OC(HUSK, "863B22", false);
         OC(ZOMBIE_HORSE, "863B22", false);
-        //? if >=1.21.11 {
-        OC(ZOMBIE_NAUTILUS, "863B22", false);
-        //?}
         OC(ZOMBIE_VILLAGER, "863B22", false);
         OC(SQUID, "2323c1", false);
         OC(GLOW_SQUID, "00cdcd", false);
@@ -86,32 +86,29 @@ public class EntityDamageColors {
         OVERRIDE_MAP.put(entityType, new DamageOverride(color, isEmissive));
     }
 
-    public static boolean isDisabled(EntityType<?> entityType) {
-        return DISABLED_OVERRIDE_SET.contains(entityType);
+    public static boolean isDisabled(LivingEntity entity) {
+        return userOverrides.resolve(entity) == DISABLED;
     }
 
-    public static DamageOverride getOverride(EntityType<?> entityType) {
-        DamageOverride user = USER_OVERRIDE_MAP.get(entityType);
-        if (user != null) return user;
+    public static boolean isDisabled(EntityType<?> entityType, UUID uuid) {
+        return userOverrides.resolve(entityType, uuid) == DISABLED;
+    }
+
+    public static DamageOverride getOverride(LivingEntity entity) {
+        DamageOverride user = userOverrides.resolve(entity);
+        if (user != null && user != DISABLED) return user;
+        return OVERRIDE_MAP.get(entity.getType());
+    }
+
+    public static DamageOverride getOverride(EntityType<?> entityType, UUID uuid) {
+        DamageOverride user = userOverrides.resolve(entityType, uuid);
+        if (user != null && user != DISABLED) return user;
         return OVERRIDE_MAP.get(entityType);
     }
 
     public static DamageOverride getHardcodedOverride(String entityId) {
-        try {
-            Identifier id = Identifier.tryParse(entityId);
-            if (id == null) return null;
-            //? if <1.21.11 {
-            /*EntityType<?> legacyType = BuiltInRegistries.ENTITY_TYPE.get(id);
-            if (legacyType == null) return null;
-            return OVERRIDE_MAP.get(legacyType);
-            *///?} else {
-            Optional<Holder.Reference<EntityType<?>>> holder = BuiltInRegistries.ENTITY_TYPE.get(id);
-            if (holder.isEmpty()) return null;
-            return OVERRIDE_MAP.get(holder.get().value());
-            //?}
-        } catch (Exception e) {
-            return null;
-        }
+        EntityType<?> type = entityType(Identifier.tryParse(entityId));
+        return type != null ? OVERRIDE_MAP.get(type) : null;
     }
 
     public static String toHexString(DamageOverride override) {
@@ -119,64 +116,99 @@ public class EntityDamageColors {
         return String.format("%06X", (TintUtils.red(tint) << 16) | (TintUtils.green(tint) << 8) | TintUtils.blue(tint));
     }
 
-    public static boolean isValidEntityId(String id) {
-        try {
-            Identifier rl = Identifier.tryParse(id);
-            return BuiltInRegistries.ENTITY_TYPE.containsKey(rl);
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    public static String normalizeEntityId(String id) {
-        return Objects.requireNonNull(Identifier.tryParse(id)).toString();
+    public static String checkTarget(OverrideTarget target) {
+        return addTarget(new OverrideResolver.Builder(), target, new DamageOverride(0, false));
     }
 
     public static void applyUserOverrides(Map<String, String> overrides) {
-        USER_OVERRIDE_MAP.clear();
-        DISABLED_OVERRIDE_SET.clear();
+        OverrideResolver.Builder builder = new OverrideResolver.Builder();
+        int applied = 0;
+        int disabled = 0;
         for (Map.Entry<String, String> entry : overrides.entrySet()) {
-            EntityType<?> entityType;
-            //? if <1.21.11 {
-            /*try {
-                entityType = BuiltInRegistries.ENTITY_TYPE.get(Identifier.tryParse(entry.getKey()));
-            } catch (Exception e) {
-                VisualHealth.LOGGER.warn("Invalid entity type '{}' in color overrides, skipping", entry.getKey());
+            OverrideTarget target = OverrideTarget.parse(entry.getKey());
+            if (!target.valid()) {
+                VisualHealth.LOGGER.warn("{} in color overrides: '{}', skipping", target.error(), entry.getKey());
                 continue;
             }
-            if (entityType == null) {
-                VisualHealth.LOGGER.warn("Unknown entity type '{}' in color overrides, skipping", entry.getKey());
+            DamageOverride override = "DISABLED".equals(entry.getValue()) ? DISABLED : parseOverride(entry.getValue());
+            if (override == null) {
+                VisualHealth.LOGGER.warn("Invalid color override '{}' for '{}', skipping", entry.getValue(), entry.getKey());
                 continue;
             }
-            *///?} else {
-            try {
-                Optional<Holder.Reference<EntityType<?>>> holder = BuiltInRegistries.ENTITY_TYPE.get(Identifier.tryParse(entry.getKey()));
-                if (holder.isEmpty()) {
-                    VisualHealth.LOGGER.warn("Unknown entity type '{}' in color overrides, skipping", entry.getKey());
-                    continue;
-                }
-                entityType = holder.get().value();
-            } catch (Exception e) {
-                VisualHealth.LOGGER.warn("Invalid entity type '{}' in color overrides, skipping", entry.getKey());
+            String error = addTarget(builder, target, override);
+            if (error != null) {
+                VisualHealth.LOGGER.warn("{} in color overrides: '{}', skipping", error, entry.getKey());
                 continue;
             }
-            //?}
-            String value = entry.getValue();
-            if ("DISABLED".equals(value)) {
-                DISABLED_OVERRIDE_SET.add(entityType);
-                continue;
-            }
-            DamageOverride override = parseOverride(value);
-            if (override != null) {
-                USER_OVERRIDE_MAP.put(entityType, override);
-            } else {
-                VisualHealth.LOGGER.warn("Invalid color override '{}' for entity '{}', skipping", value, entry.getKey());
-            }
+            applied++;
+            if (override == DISABLED) disabled++;
         }
-        VisualHealth.LOGGER.info("Applied {} color overrides, {} disabled entities", USER_OVERRIDE_MAP.size(), DISABLED_OVERRIDE_SET.size());
+        userOverrides = builder.build();
+        VisualHealth.LOGGER.info("Applied {} color overrides, {} disabled entities", applied, disabled);
+    }
+
+    private static String addTarget(OverrideResolver.Builder builder, OverrideTarget target, DamageOverride override) {
+        return switch (target.kind()) {
+            case UUID -> addUuid(builder, target, override);
+            case NAME -> addName(builder, target, override);
+            case TAG -> addTag(builder, target, override);
+            case TYPE -> addType(builder, target, override);
+        };
+    }
+
+    private static String addUuid(OverrideResolver.Builder builder, OverrideTarget target, DamageOverride override) {
+        builder.uuid(UUID.fromString(target.value()), override);
+        return null;
+    }
+
+    private static String addName(OverrideResolver.Builder builder, OverrideTarget target, DamageOverride override) {
+        if (target.glob()) {
+            builder.nameGlob(target.pattern(), override);
+        } else {
+            builder.name(target.value(), override);
+        }
+        return null;
+    }
+
+    private static String addTag(OverrideResolver.Builder builder, OverrideTarget target, DamageOverride override) {
+        Identifier id = Identifier.tryParse(target.value());
+        if (id == null) return "Invalid tag";
+        builder.tag(TagKey.create(Registries.ENTITY_TYPE, id), override);
+        return null;
+    }
+
+    private static String addType(OverrideResolver.Builder builder, OverrideTarget target, DamageOverride override) {
+        if (!target.glob()) {
+            Identifier id = Identifier.tryParse(target.value());
+            EntityType<?> type = entityType(id);
+            if (type == null) return id == null ? "Invalid entity id" : "Unknown entity type";
+            builder.type(type, override);
+            return null;
+        }
+        Pattern pattern = target.pattern();
+        int matches = 0;
+        for (Identifier id : BuiltInRegistries.ENTITY_TYPE.keySet()) {
+            if (!pattern.matcher(id.toString()).matches()) continue;
+            EntityType<?> type = entityType(id);
+            if (type == null) continue;
+            builder.globType(type, override);
+            matches++;
+        }
+        return matches == 0 ? "Matches no entity type" : null;
+    }
+
+    private static EntityType<?> entityType(Identifier id) {
+        if (id == null) return null;
+        //? if <1.21.11 {
+        /*return BuiltInRegistries.ENTITY_TYPE.get(id);
+        *///?} else {
+        Optional<Holder.Reference<EntityType<?>>> holder = BuiltInRegistries.ENTITY_TYPE.get(id);
+        return holder.map(Holder.Reference::value).orElse(null);
+        //?}
     }
 
     public static DamageOverride parseOverride(String value) {
+        if (value == null) return null;
         Integer preset = PRESET_COLORS.get(value);
         if (preset != null) {
             return new DamageOverride(preset, false);

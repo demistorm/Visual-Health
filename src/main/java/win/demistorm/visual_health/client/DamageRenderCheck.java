@@ -13,6 +13,7 @@ import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import win.demistorm.visual_health.ConfigHelper;
 import win.demistorm.visual_health.ConfigHelper.PlayerDamage;
+import win.demistorm.visual_health.client.compat.CorpseCompat;
 import win.demistorm.visual_health.client.entitymappings.EntityDamageColors;
 
 import java.util.EnumSet;
@@ -36,7 +37,7 @@ public final class DamageRenderCheck {
                 ? EnumSet.noneOf(DamageCheck.class)
                 : EnumSet.of(checks[0], checks);
 
-        if (set.contains(DamageCheck.OVERRIDES) && EntityDamageColors.isDisabled(entity.getType())) {
+        if (set.contains(DamageCheck.OVERRIDES) && EntityDamageColors.isDisabled(entity)) {
             return false;
         }
 
@@ -59,7 +60,7 @@ public final class DamageRenderCheck {
 
     public static boolean shouldRenderCorpseDamage() {
         if (ConfigHelper.INSTANCE.playerDamage == PlayerDamage.OFF) return false;
-        return !EntityDamageColors.isDisabled(EntityType.PLAYER);
+        return !EntityDamageColors.isDisabled(EntityType.PLAYER, CorpseCompat.activeCorpseUUID());
     }
 
     public static boolean isWithinRenderDistance(LivingEntity entity) {

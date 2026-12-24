@@ -55,7 +55,7 @@ public final class DamageOverlayRouter {
         if (!DamageRenderCheck.shouldRender(entity, DamageRenderCheck.ALL)) return null;
         if (PhysicsModBridge.getCapturingEntity() != null) return null;
 
-        EntityDamageColors.DamageOverride override = EntityDamageColors.getOverride(entity.getType());
+        EntityDamageColors.DamageOverride override = EntityDamageColors.getOverride(entity);
 
         int damageTier = EntityHealthTracker.getDamageTier(entity.getId());
         if (damageTier == 0) return null;

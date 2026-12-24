@@ -24,7 +24,7 @@ public final class ConfigEntries {
             cycle("Damage Players", "ON: Player wounds render \nOFF: No wounds on players \nONLY: Wounds *only* render on players",
                     ConfigHelper.PlayerDamage.values(), c -> c.playerDamage, (c, v) -> c.playerDamage = v),
             cycle("Damage Color", "Color of wound effects (Red/Black/White)", ConfigHelper.DamageColor.values(), c -> c.damageColor, (c, v) -> c.damageColor = v),
-            link("Entity Overrides...", "Set or disable custom damage colors for the player and specific entities!", ColorOverridesScreen::new));
+            link("Entity Overrides...", "Set or disable custom damage colors by entity type, tag, name or UUID!", ColorOverridesScreen::new));
 
     private static final List<Setting> EXTRAS = List.of(
             toggle("Resource Pack Emissives", "Toggles whether to draw damage on resource pack emissive layers (things like glowing eyes, certain accessories)",

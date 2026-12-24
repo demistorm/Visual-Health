@@ -50,6 +50,10 @@ public final class ConfigHelper {
         Map<String, String> overrides = new LinkedHashMap<>();
         overrides.put("minecraft:zombie", "CUSTOM:863B22");
         overrides.put("minecraft:enderman", "EMISSIVE:D080FF");
+        overrides.put("minecraft:skeleton*", "CUSTOM:776E65");
+        overrides.put("#minecraft:example", "CUSTOM:0000FF");
+        overrides.put("name:Bob", "CUSTOM:9F0000");
+        overrides.put("uuid:00000000-0000-0000-0000-000000000000", "EMISSIVE:000000");
         return overrides;
     }
 

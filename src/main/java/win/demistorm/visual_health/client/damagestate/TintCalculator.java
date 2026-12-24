@@ -26,7 +26,7 @@ public final class TintCalculator {
     }
 
     public static int getWeaponTint(LivingEntity entity) {
-        EntityDamageColors.DamageOverride override = EntityDamageColors.getOverride(entity.getType());
+        EntityDamageColors.DamageOverride override = EntityDamageColors.getOverride(entity);
         if (override != null) {
             return override.tintColor();
         }

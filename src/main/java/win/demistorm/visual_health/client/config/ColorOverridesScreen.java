@@ -20,6 +20,8 @@ import net.minecraft.network.chat.Component;
 import win.demistorm.visual_health.ConfigHelper;
 import win.demistorm.visual_health.VisualHealth;
 import win.demistorm.visual_health.client.entitymappings.EntityDamageColors;
+import win.demistorm.visual_health.client.entitymappings.OverrideTarget;
+import win.demistorm.visual_health.client.entitymappings.OverrideTarget.Kind;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,6 +37,13 @@ public class ColorOverridesScreen extends BaseConfigScreen {
                     CUSTOM: Enter a hex color code
                     EMISSIVE: Custom color that glows
                     DISABLED: No damage rendering""");
+    private static final Component TARGET_TOOLTIP = Component.literal(
+            """
+                    Supports a variety of types/tags. Examples:
+                    minecraft:zombie
+                    #minecraft:undead
+                    name:Bob
+                    uuid:bunchofnumbersyay""");
     private static final int WIDGET_HEIGHT = 20;
 
     private final Minecraft client = Minecraft.getInstance();
@@ -58,7 +67,7 @@ public class ColorOverridesScreen extends BaseConfigScreen {
 
     private EditBox entityIdInput;
     private OverrideListWidget overrideList;
-    private boolean showInvalidText = false;
+    private String invalidReason;
 
     protected ColorOverridesScreen(Screen parent) {
         super(Component.literal("Color Overrides"), parent);
@@ -67,17 +76,18 @@ public class ColorOverridesScreen extends BaseConfigScreen {
 
     @Override
     protected void addRows() {
-        showInvalidText = false;
+        invalidReason = null;
         int topY = 40;
 
-        entityIdInput = new EditBox(font, 20, topY, 180, WIDGET_HEIGHT, Component.literal("Entity ID"));
-        entityIdInput.setHint(Component.literal("e.g. cow or minecraft:cow"));
+        entityIdInput = new EditBox(font, 20, topY, 180, WIDGET_HEIGHT, Component.literal("Desired Entity"));
+        entityIdInput.setHint(Component.literal("e.g. cow, #tag, name:Bob"));
         entityIdInput.setMaxLength(100);
         addRenderableWidget(entityIdInput);
 
         addRenderableWidget(
                 Button.builder(Component.literal("Add"), btn -> addEntity())
                         .bounds(205, topY, 40, WIDGET_HEIGHT)
+                        .tooltip(Tooltip.create(TARGET_TOOLTIP))
                         .build());
 
         int listTopY = topY + 45;
@@ -104,14 +114,11 @@ public class ColorOverridesScreen extends BaseConfigScreen {
     private void addEntity() {
         String text = entityIdInput.getValue().trim();
         if (text.isEmpty()) return;
-        String normalized = EntityDamageColors.normalizeEntityId(text);
-        if (!EntityDamageColors.isValidEntityId(text)) {
-            showInvalidText = true;
-            return;
-        }
-        showInvalidText = false;
-        if (!overrides.containsKey(normalized)) {
-            overrides.put(normalized, "RED");
+        OverrideTarget target = OverrideTarget.parse(text);
+        invalidReason = target.valid() ? EntityDamageColors.checkTarget(target) : target.error();
+        if (invalidReason != null) return;
+        if (!overrides.containsKey(target.configKey())) {
+            overrides.put(target.configKey(), "RED");
             entityIdInput.setValue("");
             overrideList.updateEntries();
         }
@@ -159,8 +166,10 @@ public class ColorOverridesScreen extends BaseConfigScreen {
         return null;
     }
 
-    private static String resolveHardcodedHex(String entityId) {
-        EntityDamageColors.DamageOverride hardcoded = EntityDamageColors.getHardcodedOverride(entityId);
+    private static String resolveHardcodedHex(String key) {
+        OverrideTarget target = OverrideTarget.parse(key);
+        if (target.kind() != Kind.TYPE || target.glob()) return null;
+        EntityDamageColors.DamageOverride hardcoded = EntityDamageColors.getHardcodedOverride(target.value());
         return hardcoded != null ? EntityDamageColors.toHexString(hardcoded) : null;
     }
 
@@ -206,10 +215,10 @@ public class ColorOverridesScreen extends BaseConfigScreen {
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
-        context.drawString(font, "Add Entity ID:", 20, 28, 0xFFFFFFFF);
-        if (showInvalidText) {
+        context.drawString(font, "Add Desired Entity:", 20, 28, 0xFFFFFFFF);
+        if (invalidReason != null) {
             int topY = 40;
-            context.drawString(font, "Invalid entity!", 250, topY + 6, 0xFFFF5555);
+            context.drawString(font, invalidReason, 250, topY + 6, 0xFFFF5555);
         }
         context.drawString(font, "Entity Overrides:", 20, overrideList.getTopY() - 15, 0xFFFFFFFF);
         context.drawString(font, "(" + overrides.size() + " entries)", 140, overrideList.getTopY() - 15, 0xFFAAAAAA);
