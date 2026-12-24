@@ -10,6 +10,7 @@ import static net.minecraft.world.entity.EntityType.*;
 import net.minecraft.world.entity.LivingEntity;
 import win.demistorm.visual_health.VisualHealth;
 import win.demistorm.visual_health.client.texture.TintUtils;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -19,7 +20,10 @@ import java.util.regex.Pattern;
 
 public class EntityDamageColors {
 
-    public record DamageOverride(int tintColor, boolean isEmissive) {
+    public record DamageOverride(int tintColor, boolean isEmissive, float opacity) {
+        DamageOverride(int tintColor, boolean isEmissive) {
+            this(tintColor, isEmissive, 1.0f);
+        }
     }
 
     static final DamageOverride DISABLED = new DamageOverride(0, false);
@@ -111,6 +115,10 @@ public class EntityDamageColors {
         return type != null ? OVERRIDE_MAP.get(type) : null;
     }
 
+    public static float opacityOf(@Nullable DamageOverride override) {
+        return override != null ? override.opacity() : 1.0f;
+    }
+
     public static String toHexString(DamageOverride override) {
         int tint = override.tintColor();
         return String.format("%06X", (TintUtils.red(tint) << 16) | (TintUtils.green(tint) << 8) | TintUtils.blue(tint));
@@ -130,7 +138,8 @@ public class EntityDamageColors {
                 VisualHealth.LOGGER.warn("{} in color overrides: '{}', skipping", target.error(), entry.getKey());
                 continue;
             }
-            DamageOverride override = "DISABLED".equals(entry.getValue()) ? DISABLED : parseOverride(entry.getValue());
+            OverrideValue value = OverrideValue.parse(entry.getValue());
+            DamageOverride override = value.valid() ? parseOverride(value) : null;
             if (override == null) {
                 VisualHealth.LOGGER.warn("Invalid color override '{}' for '{}', skipping", entry.getValue(), entry.getKey());
                 continue;
@@ -207,27 +216,24 @@ public class EntityDamageColors {
         //?}
     }
 
-    public static DamageOverride parseOverride(String value) {
-        if (value == null) return null;
-        Integer preset = PRESET_COLORS.get(value);
+    private static DamageOverride parseOverride(OverrideValue value) {
+        if (value.mode().equals("DISABLED")) return DISABLED;
+        Integer preset = PRESET_COLORS.get(value.mode());
         if (preset != null) {
-            return new DamageOverride(preset, false);
+            return new DamageOverride(preset, false, value.opacity() / 100f);
         }
-        if (value.startsWith("CUSTOM:")) {
-            return parseHex(value.substring(7), false);
-        }
-        if (value.startsWith("EMISSIVE:")) {
-            return parseHex(value.substring(9), true);
+        if (value.hex() != null) {
+            return parseHex(value.hex(), value.mode().equals("EMISSIVE"), value.opacity() / 100f);
         }
         return null;
     }
 
-    private static DamageOverride parseHex(String hex, boolean emissive) {
+    private static DamageOverride parseHex(String hex, boolean emissive, float opacity) {
         if (hex.length() != 6) return null;
         try {
             int rgb = Integer.parseInt(hex, 16);
             int color = TintUtils.argb(0xFF, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
-            return new DamageOverride(color, emissive);
+            return new DamageOverride(color, emissive, opacity);
         } catch (NumberFormatException e) {
             return null;
         }

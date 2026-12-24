@@ -22,6 +22,7 @@ import win.demistorm.visual_health.VisualHealth;
 import win.demistorm.visual_health.client.entitymappings.EntityDamageColors;
 import win.demistorm.visual_health.client.entitymappings.OverrideTarget;
 import win.demistorm.visual_health.client.entitymappings.OverrideTarget.Kind;
+import win.demistorm.visual_health.client.entitymappings.OverrideValue;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -129,41 +130,31 @@ public class ColorOverridesScreen extends BaseConfigScreen {
     }
 
     private static void cycleOverride(Map<String, String> overrides, String entityId) {
-        String current = overrides.getOrDefault(entityId, "RED");
-        String baseMode = parseMode(current);
-        int idx = indexOf(baseMode);
-        int nextIdx = (idx + 1) % MODES.length;
+        OverrideValue current = OverrideValue.parse(overrides.getOrDefault(entityId, "RED"));
+        int nextIdx = (indexOf(current.mode()) + 1) % MODES.length;
         String nextMode = MODES[nextIdx];
 
-        String currentHex = nextIdx == 0 ? "FF0000" : parseHex(current);
+        String currentHex = nextIdx == 0 ? "FF0000" : current.hex();
         if (currentHex == null) {
             currentHex = resolveHardcodedHex(entityId);
             if (currentHex == null) currentHex = nextMode.equals("EMISSIVE") ? "FFFFFF" : "FF0000";
         }
 
-        overrides.put(entityId, nextMode.equals("RED") || nextMode.equals("BLACK") || nextMode.equals("WHITE") || nextMode.equals("DISABLED")
-                ? nextMode
-                : nextMode + ":" + currentHex);
+        boolean preset = nextMode.equals("RED") || nextMode.equals("BLACK") || nextMode.equals("WHITE") || nextMode.equals("DISABLED");
+        int opacity = nextMode.equals("DISABLED") ? OverrideValue.DEFAULT_OPACITY : current.opacity();
+        overrides.put(entityId, new OverrideValue(nextMode, preset ? null : currentHex, opacity).configValue());
     }
 
     private static void setOverrideHex(Map<String, String> overrides, String entityId, String hex) {
-        String current = overrides.getOrDefault(entityId, "RED");
-        String baseMode = parseMode(current);
-        if (baseMode.equals("CUSTOM") || baseMode.equals("EMISSIVE")) {
-            overrides.put(entityId, baseMode + ":" + hex);
+        OverrideValue current = OverrideValue.parse(overrides.getOrDefault(entityId, "RED"));
+        if (current.mode().equals("CUSTOM") || current.mode().equals("EMISSIVE")) {
+            overrides.put(entityId, new OverrideValue(current.mode(), hex, current.opacity()).configValue());
         }
     }
 
-    private static String parseMode(String value) {
-        if (value.startsWith("CUSTOM:")) return "CUSTOM";
-        if (value.startsWith("EMISSIVE:")) return "EMISSIVE";
-        return value;
-    }
-
-    private static String parseHex(String value) {
-        if (value.startsWith("CUSTOM:")) return value.substring(7);
-        if (value.startsWith("EMISSIVE:")) return value.substring(9);
-        return null;
+    private static void setOverrideOpacity(Map<String, String> overrides, String entityId, int opacity) {
+        OverrideValue current = OverrideValue.parse(overrides.getOrDefault(entityId, "RED"));
+        overrides.put(entityId, new OverrideValue(current.mode(), current.hex(), opacity).configValue());
     }
 
     private static String resolveHardcodedHex(String key) {
@@ -281,6 +272,8 @@ public class ColorOverridesScreen extends BaseConfigScreen {
 
         private static final int PREVIEW_SIZE = 20;
         private static final int PREVIEW_GAP = 3;
+        private static final int HEX_WIDTH = 60;
+        private static final int OPACITY_WIDTH = 30;
 
         private final Font font = Minecraft.getInstance().font;
         private final String entityId;
@@ -291,10 +284,12 @@ public class ColorOverridesScreen extends BaseConfigScreen {
         private final Button removeButton;
         private final Button colorPreview;
         private final EditBox hexInput;
+        private final VisualHealthConfigSlider opacitySlider;
         private final List<AbstractWidget> widgets;
         private final List<NarratableEntry> narratables;
         private final String mode;
         private final String hexValue;
+        private final int opacity;
 
         public OverrideEntry(String entityId, Host host, String labelPrefix, boolean modeLast) {
             this.entityId = entityId;
@@ -302,9 +297,10 @@ public class ColorOverridesScreen extends BaseConfigScreen {
             this.label = labelPrefix + entityId;
             this.modeLast = modeLast;
 
-            String raw = host.edited().getOrDefault(entityId, "RED");
-            this.mode = parseMode(raw);
-            this.hexValue = parseHex(raw);
+            OverrideValue parsed = OverrideValue.parse(host.edited().getOrDefault(entityId, "RED"));
+            this.mode = parsed.mode();
+            this.hexValue = parsed.hex();
+            this.opacity = parsed.opacity();
 
             this.cycleButton = Button.builder(Component.literal(mode), btn -> {
                 cycleOverride(host.edited(), entityId);
@@ -327,7 +323,7 @@ public class ColorOverridesScreen extends BaseConfigScreen {
                     .tooltip(Tooltip.create(Component.literal("Pick a color")))
                     .build();
 
-            this.hexInput = new EditBox(font, 0, 0, 80, WIDGET_HEIGHT - 4, Component.literal("Hex"));
+            this.hexInput = new EditBox(font, 0, 0, HEX_WIDTH, WIDGET_HEIGHT - 4, Component.literal("Hex"));
             this.hexInput.setHint(Component.literal("FF0000"));
             this.hexInput.setMaxLength(6);
             if (hexValue != null) {
@@ -341,8 +337,15 @@ public class ColorOverridesScreen extends BaseConfigScreen {
                 setOverrideHex(host.edited(), entityId, filtered);
             });
 
+            this.opacitySlider = new VisualHealthConfigSlider(0, 0, OPACITY_WIDTH, WIDGET_HEIGHT,
+                    OverrideValue.MIN_OPACITY, OverrideValue.MAX_OPACITY, opacity, 10,
+                    ignored -> Component.empty(), this::applyOpacity);
+            this.opacitySlider.setTooltip(Tooltip.create(Component.literal("Opacity: " + opacity + "%")));
+
             boolean showHex = mode.equals("CUSTOM") || mode.equals("EMISSIVE");
-            this.widgets = showHex ? List.of(cycleButton, removeButton, colorPreview, hexInput) : List.of(cycleButton, removeButton);
+            List<AbstractWidget> shown = new ArrayList<>(showHex ? List.of(cycleButton, removeButton, colorPreview, hexInput) : List.of(cycleButton, removeButton));
+            if (!mode.equals("DISABLED")) shown.add(opacitySlider);
+            this.widgets = List.copyOf(shown);
             this.narratables = new ArrayList<>();
             this.narratables.add(new NarratableEntry() {
                 @Override
@@ -356,6 +359,11 @@ public class ColorOverridesScreen extends BaseConfigScreen {
                 }
             });
             this.narratables.addAll(widgets);
+        }
+
+        private void applyOpacity(int percent) {
+            setOverrideOpacity(host.edited(), entityId, percent);
+            opacitySlider.setTooltip(Tooltip.create(Component.literal("Opacity: " + percent + "%")));
         }
 
         private void openColorPicker() {
@@ -387,10 +395,12 @@ public class ColorOverridesScreen extends BaseConfigScreen {
         public void renderRow(GuiGraphics context, int x, int y, int entryWidth, int entryHeight,
                               int mouseX, int mouseY, float tickDelta) {
             boolean showHex = mode.equals("CUSTOM") || mode.equals("EMISSIVE");
+            boolean showOpacity = !mode.equals("DISABLED");
 
             String display = label;
             int fixedRightWidth = 70 + 13 + 20;
-            if (showHex) fixedRightWidth += 80 + PREVIEW_SIZE + PREVIEW_GAP * 2 + 5;
+            if (showOpacity) fixedRightWidth += OPACITY_WIDTH + 5;
+            if (showHex) fixedRightWidth += HEX_WIDTH + PREVIEW_SIZE + PREVIEW_GAP * 2 + 5;
             int maxLabelWidth = entryWidth - fixedRightWidth;
             if (font.width(display) > maxLabelWidth) {
                 display = font.plainSubstrByWidth(display, maxLabelWidth - 15) + "...";
@@ -404,11 +414,16 @@ public class ColorOverridesScreen extends BaseConfigScreen {
             cycleButton.render(context, mouseX, mouseY, tickDelta);
 
             int leftX = cycleX;
+            if (showOpacity) {
+                leftX = cycleX - OPACITY_WIDTH - 5;
+                opacitySlider.setPosition(leftX, previewY);
+                opacitySlider.render(context, mouseX, mouseY, tickDelta);
+            }
             if (showHex) {
-                int hexX = cycleX - 80 - 5;
+                int hexX = leftX - HEX_WIDTH - 5;
                 int hexY = previewY + 2;
                 hexInput.setPosition(hexX, hexY);
-                hexInput.setWidth(80);
+                hexInput.setWidth(HEX_WIDTH);
                 hexInput.render(context, mouseX, mouseY, tickDelta);
 
                 int previewX = hexX - PREVIEW_SIZE - PREVIEW_GAP;

@@ -147,6 +147,7 @@ public final class CorpseCompat {
                 .damageTypes(damageTypes)
                 .seed(corpseUUID.getLeastSignificantBits())
                 .tint(type -> getTintForPlayerCorpse(type, baseTexture, corpseUUID))
+                .opacityMultiplier(EntityDamageColors.opacityOf(EntityDamageColors.getOverride(EntityType.PLAYER, corpseUUID)))
                 .generate();
     }
 

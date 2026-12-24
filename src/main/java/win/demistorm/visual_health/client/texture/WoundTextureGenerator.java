@@ -8,6 +8,7 @@ import net.minecraft.world.entity.LivingEntity;
 import win.demistorm.visual_health.ConfigHelper;
 import win.demistorm.visual_health.VisualHealth;
 import win.demistorm.visual_health.client.entitymappings.DamageType;
+import win.demistorm.visual_health.client.entitymappings.EntityDamageColors;
 import win.demistorm.visual_health.client.damagestate.EntityHealthTracker;
 import win.demistorm.visual_health.client.damagestate.TintCalculator;
 import win.demistorm.visual_health.client.renderer.WoundAssetSelector;
@@ -61,6 +62,7 @@ public class WoundTextureGenerator {
         private Boolean transparent;
         private Predicate<DamageType> stampFilter;
         private float densityMultiplier = 1.0f;
+        private Float opacityMultiplier;
 
         private Builder() {}
 
@@ -82,6 +84,7 @@ public class WoundTextureGenerator {
         }
         public Builder stampFilter(Predicate<DamageType> filter) { this.stampFilter = filter; return this; }
         public Builder densityMultiplier(float densityMultiplier) { this.densityMultiplier = densityMultiplier; return this; }
+        public Builder opacityMultiplier(float opacityMultiplier) { this.opacityMultiplier = opacityMultiplier; return this; }
 
         public Identifier generate() {
             resolveDefaults();
@@ -116,10 +119,13 @@ public class WoundTextureGenerator {
                 if (seed == null) seed = entity.getUUID().getLeastSignificantBits();
                 if (tintProvider == null)
                     tintProvider = type -> TintCalculator.getTintForDamageType(type, entity);
+                if (opacityMultiplier == null)
+                    opacityMultiplier = EntityDamageColors.opacityOf(EntityDamageColors.getOverride(entity));
             }
             if (stampFilter == null) stampFilter = type -> true;
             if (seed == null) seed = 0L;
             if (transparent == null) transparent = false;
+            if (opacityMultiplier == null) opacityMultiplier = 1.0f;
         }
 
         @Nullable
@@ -150,7 +156,7 @@ public class WoundTextureGenerator {
             try {
                 Identifier animated = GameTextures.registerAnimated(texture, cacheKey, dynamicPath, baseImage,
                         (canvas, width, height, cellGrid) -> stampWounds(canvas, width, height, cellGrid,
-                                seed, damageTypes, tintProvider, stampFilter, densityMultiplier, 0));
+                                seed, damageTypes, tintProvider, stampFilter, densityMultiplier, opacityMultiplier, 0));
                 if (animated != null) return animated;
 
                 int w = baseImage.getWidth();
@@ -177,7 +183,7 @@ public class WoundTextureGenerator {
 
                 return stampAndRegister(canvas, w, h, alphaMask, cellGrid, baseImage,
                         seed, damageTypes, tintProvider, stampFilter,
-                        densityMultiplier, cacheKey, dynamicPath, startTier);
+                        densityMultiplier, opacityMultiplier, cacheKey, dynamicPath, startTier);
             } finally {
                 baseImage.close();
             }
@@ -211,7 +217,7 @@ public class WoundTextureGenerator {
 
             return stampAndRegister(canvas, w, h, alphaMask, cellGrid, null,
                     seed, damageTypes, tintProvider, stampFilter,
-                    densityMultiplier, cacheKey, dynamicPath, startTier);
+                    densityMultiplier, opacityMultiplier, cacheKey, dynamicPath, startTier);
         }
     }
 
@@ -259,6 +265,7 @@ public class WoundTextureGenerator {
             ToIntFunction<DamageType> tintProvider,
             Predicate<DamageType> stampFilter,
             float densityMultiplier,
+            float opacityMultiplier,
             int startTier) {
 
         int maxTiers = ConfigHelper.INSTANCE.damageTierCount;
@@ -307,7 +314,7 @@ public class WoundTextureGenerator {
                         continue;
                     }
 
-                    float opacity = getWoundOpacity(damageType, tierRandom);
+                    float opacity = getWoundOpacity(damageType, tierRandom) * opacityMultiplier;
                     WoundTextureUtils.stampTexture(canvas, woundAsset, woundTint,
                             position[0], position[1], opacity);
 
@@ -332,12 +339,13 @@ public class WoundTextureGenerator {
             ToIntFunction<DamageType> tintProvider,
             Predicate<DamageType> stampFilter,
             float densityMultiplier,
+            float opacityMultiplier,
             String cacheKey,
             String dynamicTexturePath,
             int startTier) {
 
         stampWounds(canvas, width, height, cellGrid, seed, damageTypes,
-                tintProvider, stampFilter, densityMultiplier, startTier);
+                tintProvider, stampFilter, densityMultiplier, opacityMultiplier, startTier);
 
         if (alphaMask != null) {
             AlphaMaskCache.applyAlphaMaskToTexture(canvas, alphaMask, originalImage);
