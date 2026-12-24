@@ -23,4 +23,11 @@ public enum DamageType {
     public String getTexturePrefix() {
         return texturePrefix;
     }
+
+    public static DamageType byName(String name) {
+        for (DamageType type : values()) {
+            if (type.folderName.equalsIgnoreCase(name)) return type;
+        }
+        return null;
+    }
 }

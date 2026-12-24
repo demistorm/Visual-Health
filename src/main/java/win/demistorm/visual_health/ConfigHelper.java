@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import win.demistorm.visual_health.client.entitymappings.DamageTypeOverrides;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -38,6 +39,7 @@ public final class ConfigHelper {
         public DamageColor damageColor = DamageColor.RED;
 
         public Map<String, String> colorOverrides = defaultOverrides();
+        public Map<String, String> damageTypeOverrides = DamageTypeOverrides.defaults();
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -70,6 +72,7 @@ public final class ConfigHelper {
         write(loaded);
         copyInto(loaded);
         win.demistorm.visual_health.client.entitymappings.EntityDamageColors.applyUserOverrides(INSTANCE.colorOverrides);
+        DamageTypeOverrides.apply(INSTANCE.damageTypeOverrides);
         VisualHealth.LOGGER.info("Visual Health config loaded: {}% wound density, {} tiers, passive mobs: {}, villagers: {}, players: {}, color: {}",
                 INSTANCE.woundDensityPercentage, INSTANCE.damageTierCount, INSTANCE.damagePassiveMobs, INSTANCE.damageVillagers, INSTANCE.playerDamage, INSTANCE.damageColor);
     }
@@ -83,6 +86,7 @@ public final class ConfigHelper {
                     return new Data();
                 }
                 applyLegacyPlayerDamage(loaded, json);
+                loaded.damageTypeOverrides = DamageTypeOverrides.normalize(loaded.damageTypeOverrides);
                 return loaded;
             }
         } catch (IOException e) {
@@ -136,6 +140,7 @@ public final class ConfigHelper {
         ConfigHelper.INSTANCE.playerSampledDamage = from.playerSampledDamage;
         ConfigHelper.INSTANCE.damageColor = from.damageColor;
         ConfigHelper.INSTANCE.colorOverrides = new LinkedHashMap<>(from.colorOverrides);
+        ConfigHelper.INSTANCE.damageTypeOverrides = new LinkedHashMap<>(from.damageTypeOverrides);
     }
 
     public static void save() {

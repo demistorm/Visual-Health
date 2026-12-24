@@ -11,6 +11,7 @@ import net.minecraft.world.entity.LivingEntity;
 import win.demistorm.visual_health.ConfigHelper;
 import win.demistorm.visual_health.VisualHealth;
 import win.demistorm.visual_health.client.entitymappings.DamageType;
+import win.demistorm.visual_health.client.entitymappings.DamageTypeOverrides;
 
 import java.util.Map;
 import java.util.Set;
@@ -113,9 +114,9 @@ public final class EntityHealthTracker {
     public static DamageType getDamageTypeForTier(int entityId, int tier) {
         Map<Integer, DamageType> tierMap = ENTITY_TIER_DAMAGE_TYPES.get(entityId);
         if (tierMap == null) {
-            return DamageType.SWORD;
+            return DamageTypeOverrides.resolve(DamageType.SWORD);
         }
-        return tierMap.getOrDefault(tier, DamageType.SWORD);
+        return DamageTypeOverrides.resolve(tierMap.getOrDefault(tier, DamageType.SWORD));
     }
 
     private static void clearTiersAbove(int entityId, int maxTier) {

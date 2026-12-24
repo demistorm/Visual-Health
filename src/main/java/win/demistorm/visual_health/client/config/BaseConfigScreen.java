@@ -9,6 +9,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import win.demistorm.visual_health.ConfigHelper;
 import win.demistorm.visual_health.VisualHealth;
+import win.demistorm.visual_health.client.entitymappings.DamageTypeOverrides;
 import win.demistorm.visual_health.client.entitymappings.EntityDamageColors;
 
 import java.util.LinkedHashMap;
@@ -30,6 +31,7 @@ public abstract class BaseConfigScreen extends Screen {
     protected void onDone() {
         ConfigHelper.save();
         EntityDamageColors.applyUserOverrides(ConfigHelper.INSTANCE.colorOverrides);
+        DamageTypeOverrides.apply(ConfigHelper.INSTANCE.damageTypeOverrides);
         ConfigHelper.clearTextureCaches();
         VisualHealth.LOGGER.info("Visual Health config saved: {}% wound density, {} tiers, passive mobs: {}, villagers: {}, players: {}, color: {}, overrides: {}",
                 ConfigHelper.INSTANCE.woundDensityPercentage, ConfigHelper.INSTANCE.damageTierCount, ConfigHelper.INSTANCE.damagePassiveMobs,
@@ -106,6 +108,8 @@ public abstract class BaseConfigScreen extends Screen {
         ConfigEntries.watchAll(buttons);
         buttons.watch(() -> new LinkedHashMap<>(ConfigHelper.INSTANCE.colorOverrides),
                 overrides -> ConfigHelper.INSTANCE.colorOverrides = new LinkedHashMap<>(overrides));
+        buttons.watch(() -> new LinkedHashMap<>(ConfigHelper.INSTANCE.damageTypeOverrides),
+                overrides -> ConfigHelper.INSTANCE.damageTypeOverrides = new LinkedHashMap<>(overrides));
     }
 
     private void addTopButtons() {
@@ -122,6 +126,7 @@ public abstract class BaseConfigScreen extends Screen {
     private void resetAll() {
         ConfigEntries.resetAll(ConfigHelper.INSTANCE);
         ConfigHelper.INSTANCE.colorOverrides = ConfigHelper.defaultOverrides();
+        ConfigHelper.INSTANCE.damageTypeOverrides = DamageTypeOverrides.defaults();
         buttons.syncAll();
     }
 

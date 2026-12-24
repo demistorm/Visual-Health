@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+// Buttons listed here will also be added to the additional options menu (non-indexed settings should go in a given screen)
 public final class ConfigEntries {
     private static final ConfigHelper.Data DEFAULTS = new ConfigHelper.Data();
 
@@ -32,7 +33,9 @@ public final class ConfigEntries {
             toggle("Player Sampled Damage", "Samples player skins and renders a matching damage color for unique damage colors between players",
                     c -> c.playerSampledDamage, (c, v) -> c.playerSampledDamage = v));
 
-    private static final List<Setting> LIST_ONLY = List.of();
+    private static final List<Setting> LIST_ONLY = List.of(
+            link("Damage Type Overrides...", "Pick which wound texture each damage type renders with",
+                    DamageTypeOverridesScreen::new));
 
     private static final List<Setting> ALL = sorted();
 

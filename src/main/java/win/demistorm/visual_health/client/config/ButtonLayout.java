@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 public final class ButtonLayout {
     private static final int BUTTON_HEIGHT = 20;
     private static final int BOTTOM_MARGIN = 40;
-    private static final int ROW_BUTTON_WIDTH = 70;
+    static final int ROW_BUTTON_WIDTH = 70;
     private static final int ROW_SLIDER_WIDTH = 150;
     private static final Runnable NOOP = () -> {
     };
