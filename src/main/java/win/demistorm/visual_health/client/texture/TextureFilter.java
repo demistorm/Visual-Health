@@ -11,13 +11,14 @@ public final class TextureFilter {
     public static boolean shouldSkipTexture(Identifier texture) {
         String path = texture.getPath();
 
-        if (path.contains("armor") && (path.contains("leather") || path.contains("chain") ||
-                path.contains("iron") || path.contains("gold") || path.contains("diamond") ||
-                path.contains("netherite"))) {
-            return true;
-        }
-
-        if (path.contains("/models/armor/")) return true;
+          // Armor was filtered  on 1.20.1/1.21.1. This will be renabled by config when armor damage is added later
+//        if (path.contains("armor") && (path.contains("leather") || path.contains("chain") ||
+//                path.contains("iron") || path.contains("gold") || path.contains("diamond") ||
+//                path.contains("netherite"))) {
+//            return true;
+//        }
+//
+//        if (path.contains("/models/armor/")) return true;
 
         if (path.contains("/cape")) return true;
         if (path.endsWith("/cape.png")) return true;
