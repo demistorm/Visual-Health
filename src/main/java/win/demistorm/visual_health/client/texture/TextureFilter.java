@@ -11,6 +11,10 @@ public final class TextureFilter {
     public static boolean shouldSkipTexture(Identifier texture) {
         String path = texture.getPath();
 
+        TextureFilterOverrides.Verdict override = TextureFilterOverrides.lookup(texture.getNamespace(), path);
+        if (override == TextureFilterOverrides.Verdict.STAMP) return false;
+        if (override == TextureFilterOverrides.Verdict.SKIP) return true;
+
           // Armor was filtered  on 1.20.1/1.21.1. This will be renabled by config when armor damage is added later
 //        if (path.contains("armor") && (path.contains("leather") || path.contains("chain") ||
 //                path.contains("iron") || path.contains("gold") || path.contains("diamond") ||

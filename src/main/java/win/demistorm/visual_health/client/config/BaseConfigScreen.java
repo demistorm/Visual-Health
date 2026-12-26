@@ -11,6 +11,7 @@ import win.demistorm.visual_health.ConfigHelper;
 import win.demistorm.visual_health.VisualHealth;
 import win.demistorm.visual_health.client.entitymappings.DamageTypeOverrides;
 import win.demistorm.visual_health.client.entitymappings.EntityDamageColors;
+import win.demistorm.visual_health.client.texture.TextureFilterOverrides;
 
 import java.util.LinkedHashMap;
 import java.util.function.Function;
@@ -32,6 +33,7 @@ public abstract class BaseConfigScreen extends Screen {
         ConfigHelper.save();
         EntityDamageColors.applyUserOverrides(ConfigHelper.INSTANCE.colorOverrides);
         DamageTypeOverrides.apply(ConfigHelper.INSTANCE.damageTypeOverrides);
+        TextureFilterOverrides.apply(ConfigHelper.INSTANCE.textureFilterOverrides);
         ConfigHelper.clearTextureCaches();
         VisualHealth.LOGGER.info("Visual Health config saved: {}% wound density, {} tiers, passive mobs: {}, villagers: {}, players: {}, color: {}, overrides: {}",
                 ConfigHelper.INSTANCE.woundDensityPercentage, ConfigHelper.INSTANCE.damageTierCount, ConfigHelper.INSTANCE.damagePassiveMobs,
@@ -110,6 +112,8 @@ public abstract class BaseConfigScreen extends Screen {
                 overrides -> ConfigHelper.INSTANCE.colorOverrides = new LinkedHashMap<>(overrides));
         buttons.watch(() -> new LinkedHashMap<>(ConfigHelper.INSTANCE.damageTypeOverrides),
                 overrides -> ConfigHelper.INSTANCE.damageTypeOverrides = new LinkedHashMap<>(overrides));
+        buttons.watch(() -> new LinkedHashMap<>(ConfigHelper.INSTANCE.textureFilterOverrides),
+                overrides -> ConfigHelper.INSTANCE.textureFilterOverrides = new LinkedHashMap<>(overrides));
     }
 
     private void addTopButtons() {
@@ -127,6 +131,7 @@ public abstract class BaseConfigScreen extends Screen {
         ConfigEntries.resetAll(ConfigHelper.INSTANCE);
         ConfigHelper.INSTANCE.colorOverrides = ConfigHelper.defaultOverrides();
         ConfigHelper.INSTANCE.damageTypeOverrides = DamageTypeOverrides.defaults();
+        ConfigHelper.INSTANCE.textureFilterOverrides = TextureFilterOverrides.defaults();
         buttons.syncAll();
     }
 

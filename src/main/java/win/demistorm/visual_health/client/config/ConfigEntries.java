@@ -35,7 +35,9 @@ public final class ConfigEntries {
 
     private static final List<Setting> LIST_ONLY = List.of(
             link("Damage Type Overrides...", "Pick which wound texture each damage type renders with",
-                    DamageTypeOverridesScreen::new));
+                    DamageTypeOverridesScreen::new),
+            link("Texture Filter Overrides...", "Disable/enable which textures get wounds by path or namespace (adds to or overrides the hardcoded filters)",
+                    TextureFilterOverridesScreen::new));
 
     private static final List<Setting> ALL = sorted();
 
