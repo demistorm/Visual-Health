@@ -46,8 +46,7 @@ public class NeoClient {
                                            backgroundExecutor,
                                            preparationBarrier,
                                            gameExecutor) ->
-                    preparationBarrier.wait(null).thenRunAsync(() -> {
-                VisualHealth.LOGGER.info("Resource reload triggered - refreshing damage textures");
+                     preparationBarrier.wait(null).thenRunAsync(() -> {
                 VisualHealthClient.onResourcesReloaded();
             }, gameExecutor));
         });
@@ -58,7 +57,6 @@ public class NeoClient {
         VisualHealth.LOGGER.info("NeoForge client initialization starting");
 
         VisualHealthClient.initializeClient();
-        VisualHealthClient.registerDamageLayers();
 
         VisualHealth.LOGGER.info("Hooked NeoForge reload listener registration");
 
@@ -73,7 +71,6 @@ public class NeoClient {
             @Override
             public CompletableFuture<Void> reload(PreparationBarrier preparationBarrier, ResourceManager resourceManager, ProfilerFiller prepareProfiler, ProfilerFiller applyProfiler, Executor backgroundExecutor, Executor gameExecutor) {
                 return preparationBarrier.wait(null).thenRunAsync(() -> {
-                    VisualHealth.LOGGER.info("Resource reload triggered - refreshing damage textures");
                     VisualHealthClient.onResourcesReloaded();
                 }, gameExecutor);
             }

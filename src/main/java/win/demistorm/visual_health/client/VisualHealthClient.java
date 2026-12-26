@@ -12,7 +12,6 @@ public class VisualHealthClient {
 
     private static final Logger log = LogManager.getLogger(VisualHealthClient.class);
     private static boolean initialized = false;
-    private static boolean layersRegistered = false;
 
     public static void initializeClient() {
         if (initialized) {
@@ -30,24 +29,10 @@ public class VisualHealthClient {
         log.info("Visual Health client initialization complete!");
     }
 
-    public static void forceReRegisterLayers() {
-        log.info("Forcing re-registration of emissive damage overlay layers after resource reload");
-
-        layersRegistered = false;
-
-        boolean success = registerDamageLayers();
-
-        if (success) {
-            log.info("Successfully re-registered emissive damage overlay layers after resource reload");
-        } else {
-            log.warn("Failed to re-register emissive damage overlay layers after resource reload, will retry on next tick");
-        }
-    }
-
     public static void onResourcesReloaded() {
         log.info("Visual Health detected resource reload, performing full reset");
 
-        forceReRegisterLayers();
+        registerDamageLayers();
 
         win.demistorm.visual_health.client.entitymappings.EntityDamageColors.applyUserOverrides(
                 win.demistorm.visual_health.ConfigHelper.INSTANCE.colorOverrides);
@@ -68,29 +53,16 @@ public class VisualHealthClient {
     }
 
     @SuppressWarnings({"rawtypes"})
-    public static boolean registerDamageLayers() {
-        if (layersRegistered) {
-            return true;
+    private static void registerDamageLayers() {
+        EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
+
+        if (dispatcher == null || dispatcher.renderers.isEmpty()) {
+            log.warn("Entity renderers missing after resource reload, damage overlay layers not registered");
+            return;
         }
-
-        log.info("Registering Visual Health emissive damage overlay layers to entity renderers");
-
-        Minecraft client = Minecraft.getInstance();
 
         int layersAdded = 0;
         int renderersProcessed = 0;
-
-        EntityRenderDispatcher dispatcher = client.getEntityRenderDispatcher();
-
-        if (dispatcher == null) {
-            log.warn("EntityRenderDispatcher is null, will retry later");
-            return false;
-        }
-
-        if (dispatcher.renderers.isEmpty()) {
-            log.warn("Entity renderers map is empty, will retry later");
-            return false;
-        }
 
         log.debug("Found {} entity renderers in renderers map", dispatcher.renderers.size());
 
@@ -112,10 +84,8 @@ public class VisualHealthClient {
             renderersProcessed++;
         }
 
-        layersRegistered = true;
         log.info("Visual Health registered {} emissive damage overlay layers across {} renderers",
                 layersAdded, renderersProcessed);
-        return true;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

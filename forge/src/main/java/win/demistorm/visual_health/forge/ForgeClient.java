@@ -31,8 +31,6 @@ public class ForgeClient {
         VisualHealth.LOGGER.info("Forge client initialization starting");
 
         VisualHealthClient.initializeClient();
-        // Note: registerDamageLayers() will retry internally if renderers aren't ready yet
-        VisualHealthClient.registerDamageLayers();
 
         // TODO: Register Forge damage event handler for weapon type tracking
         // Requires subscribing to Forge event bus on client side
