@@ -3,6 +3,7 @@ package win.demistorm.visual_health.client.texture;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
 import win.demistorm.visual_health.ConfigHelper;
@@ -63,6 +64,7 @@ public class WoundTextureGenerator {
         private Predicate<DamageType> stampFilter;
         private float densityMultiplier = 1.0f;
         private Float opacityMultiplier;
+        private boolean textureInKey;
 
         private Builder() {}
 
@@ -90,14 +92,14 @@ public class WoundTextureGenerator {
             resolveDefaults();
 
             String cacheKey = WoundTextureGenerator.buildCacheKey(
-                    category, ownerId, texture, damageTier, damageTypes, transparent);
+                    category, ownerId, texture, damageTier, damageTypes, textureInKey);
 
             Identifier cached = TEXTURE_CACHE.get(cacheKey);
             if (cached != null) return cached;
 
             try {
                 String dynamicPath = WoundTextureGenerator.buildDynamicPath(
-                        category, ownerId, texture, damageTier, transparent);
+                        category, ownerId, texture, damageTier, damageTypes, textureInKey);
 
                 if (transparent) {
                     return generateOverlay(cacheKey, dynamicPath);
@@ -112,20 +114,29 @@ public class WoundTextureGenerator {
         }
 
         private void resolveDefaults() {
+            boolean shared = false;
             if (entity != null) {
-                if (ownerId == null) ownerId = "e" + entity.getId();
                 if (damageTypes == null)
                     damageTypes = WoundTextureGenerator.buildDamageTypesFromTracker(entity.getId(), damageTier);
+                EntityDamageColors.DamageOverride override = EntityDamageColors.getOverride(entity);
+                String sharedId = ConfigHelper.INSTANCE.performanceMode ? sharedOwnerId(entity, override) : null;
+                if (sharedId != null) {
+                    ownerId = sharedId;
+                    seed = (long) sharedId.hashCode();
+                    shared = true;
+                }
+                if (ownerId == null) ownerId = "e" + entity.getId();
                 if (seed == null) seed = entity.getUUID().getLeastSignificantBits();
                 if (tintProvider == null)
                     tintProvider = type -> TintCalculator.getTintForDamageType(type, entity);
                 if (opacityMultiplier == null)
-                    opacityMultiplier = EntityDamageColors.opacityOf(EntityDamageColors.getOverride(entity));
+                    opacityMultiplier = EntityDamageColors.opacityOf(override);
             }
             if (stampFilter == null) stampFilter = type -> true;
             if (seed == null) seed = 0L;
             if (transparent == null) transparent = false;
             if (opacityMultiplier == null) opacityMultiplier = 1.0f;
+            textureInKey = !transparent || shared;
         }
 
         @Nullable
@@ -134,7 +145,7 @@ public class WoundTextureGenerator {
 
             DamageType[] prevTypes = Arrays.copyOf(damageTypes, damageTypes.length - 1);
             String prevKey = WoundTextureGenerator.buildCacheKey(
-                    category, ownerId, texture, damageTier - 1, prevTypes, transparent);
+                    category, ownerId, texture, damageTier - 1, prevTypes, textureInKey);
 
             NativeImage prevImage = IMAGE_CACHE.get(prevKey);
             if (prevImage == null || prevImage.getWidth() != w || prevImage.getHeight() != h) {
@@ -223,10 +234,10 @@ public class WoundTextureGenerator {
 
     private static String buildCacheKey(String category, String ownerId,
                                         Identifier texture, int tier,
-                                        DamageType[] types, boolean isTransparent) {
+                                        DamageType[] types, boolean textureInKey) {
         StringBuilder sb = new StringBuilder();
         sb.append(category);
-        if (!isTransparent && texture != null) {
+        if (textureInKey && texture != null) {
             sb.append("_").append(SkinTextureReader.normalizeForCache(texture));
         }
         sb.append("_").append(ownerId);
@@ -239,13 +250,31 @@ public class WoundTextureGenerator {
 
     private static String buildDynamicPath(String category, String ownerId,
                                            Identifier texture, int tier,
-                                           boolean isTransparent) {
+                                           DamageType[] types, boolean textureInKey) {
         String ownerPath = ownerId.replace(':', '_').replace('-', '_');
-        if (!isTransparent && texture != null) {
-            return "dynamic/" + category + "/" + ownerPath + "/"
-                    + SkinTextureReader.normalizeForCache(texture).getPath().replace('/', '_') + "_tier" + tier;
+        StringBuilder sb = new StringBuilder("dynamic/").append(category).append('/').append(ownerPath).append('/');
+        if (textureInKey && texture != null) {
+            sb.append(SkinTextureReader.normalizeForCache(texture).getPath().replace('/', '_')).append("_tier").append(tier);
+        } else {
+            sb.append("tier").append(tier);
         }
-        return "dynamic/" + category + "/" + ownerPath + "/tier" + tier;
+        for (DamageType type : types) {
+            sb.append('_').append(type.getFolderName());
+        }
+        return sb.toString();
+    }
+
+    @Nullable
+    private static String sharedOwnerId(LivingEntity entity, @Nullable EntityDamageColors.DamageOverride override) {
+        Identifier typeId = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+        if (typeId == null) return null;
+        String look = override == null ? ""
+                : "_c" + Integer.toHexString(override.tintColor() & 0xFFFFFF) + "_o" + Math.round(override.opacity() * 100f);
+        return sharedOwnerId(typeId.toString(), entity.getUUID().hashCode(), ConfigHelper.INSTANCE.performanceVariants, look);
+    }
+
+    static String sharedOwnerId(String typeId, int uuidHash, int variants, String look) {
+        return "t" + typeId + "_v" + Math.floorMod(uuidHash, Math.max(1, variants)) + look;
     }
 
     private static DamageType[] buildDamageTypesFromTracker(int entityId, int damageTier) {

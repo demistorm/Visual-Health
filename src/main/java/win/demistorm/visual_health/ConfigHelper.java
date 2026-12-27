@@ -38,6 +38,8 @@ public final class ConfigHelper {
         public boolean drawOnOptifineEmissives = false;
         public boolean playerSampledDamage = false;
         public DamageColor damageColor = DamageColor.RED;
+        public boolean performanceMode = false;
+        public int performanceVariants = 1;
 
         public Map<String, String> colorOverrides = defaultOverrides();
         public Map<String, String> damageTypeOverrides = DamageTypeOverrides.defaults();
@@ -143,6 +145,8 @@ public final class ConfigHelper {
         ConfigHelper.INSTANCE.drawOnOptifineEmissives = from.drawOnOptifineEmissives;
         ConfigHelper.INSTANCE.playerSampledDamage = from.playerSampledDamage;
         ConfigHelper.INSTANCE.damageColor = from.damageColor;
+        ConfigHelper.INSTANCE.performanceMode = from.performanceMode;
+        ConfigHelper.INSTANCE.performanceVariants = Math.max(1, Math.min(10, from.performanceVariants));
         ConfigHelper.INSTANCE.colorOverrides = new LinkedHashMap<>(from.colorOverrides);
         ConfigHelper.INSTANCE.damageTypeOverrides = new LinkedHashMap<>(from.damageTypeOverrides);
         ConfigHelper.INSTANCE.textureFilterOverrides = new LinkedHashMap<>(from.textureFilterOverrides);

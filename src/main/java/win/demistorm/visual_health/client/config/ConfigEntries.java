@@ -31,9 +31,13 @@ public final class ConfigEntries {
             toggle("Resource Pack Emissives", "Toggles whether to draw damage on resource pack emissive layers (things like glowing eyes, certain accessories)",
                     c -> c.drawOnOptifineEmissives, (c, v) -> c.drawOnOptifineEmissives = v),
             toggle("Player Sampled Damage", "Samples player skins and renders a matching damage color for unique damage colors between players",
-                    c -> c.playerSampledDamage, (c, v) -> c.playerSampledDamage = v));
+                    c -> c.playerSampledDamage, (c, v) -> c.playerSampledDamage = v),
+            toggle("Performance Mode", "Disables per-entity unique textures and instead reuses already generated ones " +
+                            "where it can. Fidelity is unchanged, but every damaged entity will no longer have a unique damage pattern",
+                    c -> c.performanceMode, (c, v) -> c.performanceMode = v));
 
     private static final List<Setting> LIST_ONLY = List.of(
+            slider("Performance Mode Unique Variants", 1, 10, 1, "", c -> c.performanceVariants, (c, v) -> c.performanceVariants = v),
             link("Damage Type Overrides...", "Pick which wound texture each damage type renders with",
                     DamageTypeOverridesScreen::new),
             link("Texture Filter Overrides...", "Disable/enable which textures get wounds by path or namespace (adds to or overrides the hardcoded filters)",
