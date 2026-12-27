@@ -12,56 +12,78 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class RenderTypeHelper {
 
     private RenderTypeHelper() {
     }
 
-    public static RenderType unwrapFully(RenderType renderType) {
-        try {
-            int depth = 0;
-            while (depth < 8) {
-                Method unwrap = renderType.getClass().getMethod("unwrap");
-                RenderType unwrapped = (RenderType) unwrap.invoke(renderType);
-                if (unwrapped == renderType || unwrapped == null) break;
-                renderType = unwrapped;
-                depth++;
-            }
-        } catch (NoSuchMethodException ignored) {
-        } catch (Exception e) {
-            VisualHealth.LOGGER.debug("VH unwrap error: {}", e.getMessage());
+    private static final int MAX_GROUPS = 4096;
+    private static final Map<RenderType, Unwrapped> UNWRAPPED = new ConcurrentHashMap<>();
+    private static final Map<SwapGroup, RenderType> SWAP_GROUPS = new ConcurrentHashMap<>();
+
+    @Nullable
+    public static ResourceLocation extractTexture(RenderType renderType) {
+        if (!(unwrap(renderType).inner() instanceof RenderType.CompositeRenderType composite)) {
+            return null;
         }
-        return renderType;
+
+        RenderType.CompositeState state = composite.state();
+        RenderStateShard.EmptyTextureStateShard texState = state.textureState;
+
+        if (texState instanceof RenderStateShard.TextureStateShard tss) {
+            return tss.texture.orElse(null);
+        }
+
+        return null;
     }
 
-    private static List<WrapperLayer> collectWrapperLayers(RenderType renderType) {
+    public static RenderType createWithTexture(RenderType original, ResourceLocation originalTexture, ResourceLocation newTexture) {
+        SwapGroup group = new SwapGroup(original, newTexture);
+        RenderType grouped = SWAP_GROUPS.get(group);
+        if (grouped != null) return grouped;
+
+        Unwrapped analysis = unwrap(original);
+        if (SWAP_GROUPS.size() >= MAX_GROUPS) {
+            VisualHealth.LOGGER.debug("Dropping {} swapped render type groups, cap reached", SWAP_GROUPS.size());
+            SWAP_GROUPS.clear();
+        }
+
+        return SWAP_GROUPS.computeIfAbsent(group, key -> buildSwapped(analysis, originalTexture, newTexture));
+    }
+
+    private static Unwrapped unwrap(RenderType renderType) {
+        Unwrapped analysis = UNWRAPPED.get(renderType);
+        if (analysis != null) return analysis;
+
+        if (UNWRAPPED.size() >= MAX_GROUPS) {
+            VisualHealth.LOGGER.debug("Dropping {} unwrapped render types, cap reached", UNWRAPPED.size());
+            UNWRAPPED.clear();
+            SWAP_GROUPS.clear();
+        }
+
+        return UNWRAPPED.computeIfAbsent(renderType, RenderTypeHelper::analyze);
+    }
+
+    private static Unwrapped analyze(RenderType renderType) {
         List<WrapperLayer> layers = new ArrayList<>();
+        RenderType inner = renderType;
 
         try {
-            int depth = 0;
-            while (depth < 8) {
-                Method unwrap;
-                try {
-                    unwrap = renderType.getClass().getMethod("unwrap");
-                } catch (NoSuchMethodException e) {
-                    break;
-                }
+            for (int depth = 0; depth < 8; depth++) {
+                Method unwrapMethod = inner.getClass().getMethod("unwrap");
+                RenderType unwrapped = (RenderType) unwrapMethod.invoke(inner);
+                if (unwrapped == inner || unwrapped == null) break;
 
-                RenderType unwrapped = (RenderType) unwrap.invoke(renderType);
-                if (unwrapped == renderType || unwrapped == null) break;
-
-                String name = renderType.name;
-                RenderStateShard extraShard = findExtraShard(renderType);
-
-                layers.add(new WrapperLayer(renderType.getClass(), name, extraShard));
-                renderType = unwrapped;
-                depth++;
+                layers.add(new WrapperLayer(inner.getClass(), inner.name, findExtraShard(inner)));
+                inner = unwrapped;
             }
         } catch (Exception ignored) {}
 
-        return layers;
+        return new Unwrapped(inner, List.copyOf(layers));
     }
 
     private static RenderStateShard findExtraShard(RenderType wrapper) {
@@ -98,28 +120,8 @@ public final class RenderTypeHelper {
         return current;
     }
 
-    @Nullable
-    public static ResourceLocation extractTexture(RenderType renderType) {
-        RenderType unwrapped = unwrapFully(renderType);
-
-        if (!(unwrapped instanceof RenderType.CompositeRenderType composite)) {
-            return null;
-        }
-
-        RenderType.CompositeState state = composite.state();
-        RenderStateShard.EmptyTextureStateShard texState = state.textureState;
-
-        if (texState instanceof RenderStateShard.TextureStateShard tss) {
-            return tss.texture.orElse(null);
-        }
-
-        return null;
-    }
-
-    public static RenderType createWithTexture(RenderType original, ResourceLocation originalTexture, ResourceLocation newTexture) {
-        List<WrapperLayer> layers = collectWrapperLayers(original);
-        RenderType inner = unwrapFully(original);
-
+    private static RenderType buildSwapped(Unwrapped analysis, ResourceLocation originalTexture, ResourceLocation newTexture) {
+        RenderType inner = analysis.inner();
         if (!(inner instanceof RenderType.CompositeRenderType composite)) {
             VisualHealth.LOGGER.debug("VH createWithTexture: unwrapped type is not CompositeRenderType, falling back");
             return inner;
@@ -160,7 +162,7 @@ public final class RenderTypeHelper {
         RenderType.CompositeRenderType replacement =
                 new RenderType.CompositeRenderType(name, format, mode, bufferSize, affectsCrumbling, sortOnUpload, newState);
 
-        return rewrap(replacement, layers);
+        return rewrap(replacement, analysis.layers());
     }
 
     private static boolean shouldSortOnUpload(RenderType type) {
@@ -179,7 +181,7 @@ public final class RenderTypeHelper {
     }
 
     public static boolean shouldSkipRenderType(RenderType renderType) {
-        RenderType unwrapped = unwrapFully(renderType);
+        RenderType unwrapped = unwrap(renderType).inner();
 
         if (!(unwrapped instanceof RenderType.CompositeRenderType)) {
             return true;
@@ -198,6 +200,10 @@ public final class RenderTypeHelper {
     }
 
     private record WrapperLayer(Class<? extends RenderType> wrapperClass, String name, RenderStateShard extra) {}
+
+    private record Unwrapped(RenderType inner, List<WrapperLayer> layers) {}
+
+    private record SwapGroup(RenderType original, ResourceLocation replacement) {}
 
     private static class EtfAwareTextureStateShard extends RenderStateShard.TextureStateShard {
         private final Optional<ResourceLocation> originalTexture;
