@@ -2,6 +2,7 @@ package win.demistorm.visual_health.client.texture;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -28,6 +29,11 @@ public class WoundTextureGenerator {
 
     private static final Map<String, Identifier> TEXTURE_CACHE = new ConcurrentHashMap<>();
     private static final Map<String, NativeImage> IMAGE_CACHE = new ConcurrentHashMap<>();
+    private static final int IDLE_TICKS = 2400;
+    private static final int EXPIRY_INTERVAL_TICKS = 200;
+    private static final Map<String, Long> LAST_USED = new ConcurrentHashMap<>();
+    private static ClientLevel lastLevel;
+    private static long lastExpiry;
 
     private static NativeImage copyNativeImage(NativeImage source) {
         int w = source.getWidth();
@@ -90,12 +96,16 @@ public class WoundTextureGenerator {
 
         public Identifier generate() {
             resolveDefaults();
+            long now = expireIdle();
 
             String cacheKey = WoundTextureGenerator.buildCacheKey(
                     category, ownerId, texture, damageTier, damageTypes, textureInKey);
 
             Identifier cached = TEXTURE_CACHE.get(cacheKey);
-            if (cached != null) return cached;
+            if (cached != null) {
+                touch(cacheKey, now);
+                return cached;
+            }
 
             try {
                 String dynamicPath = WoundTextureGenerator.buildDynamicPath(
@@ -394,6 +404,52 @@ public class WoundTextureGenerator {
     static void cacheResult(String cacheKey, Identifier textureId, NativeImage canvas) {
         TEXTURE_CACHE.put(cacheKey, textureId);
         IMAGE_CACHE.put(cacheKey, canvas);
+        LAST_USED.put(cacheKey, currentGameTick());
+    }
+
+    private static long currentGameTick() {
+        var level = Minecraft.getInstance().level;
+        return level != null ? level.getGameTime() : 0L;
+    }
+
+    private static void touch(String cacheKey, long now) {
+        Long last = LAST_USED.get(cacheKey);
+        if (last == null || last != now) LAST_USED.put(cacheKey, now);
+    }
+
+    private static long expireIdle() {
+        Minecraft client = Minecraft.getInstance();
+        ClientLevel level = client.level;
+        if (level == null) return 0L;
+        long now = level.getGameTime();
+
+        if (level != lastLevel) {
+            lastLevel = level;
+            lastExpiry = now;
+            LAST_USED.replaceAll((key, tick) -> now);
+        }
+        if (now - lastExpiry < EXPIRY_INTERVAL_TICKS) return now;
+        lastExpiry = now;
+
+        var textureManager = client.getTextureManager();
+        int expired = 0;
+        for (Map.Entry<String, Long> entry : LAST_USED.entrySet()) {
+            if (now - entry.getValue() < IDLE_TICKS) continue;
+
+            String key = entry.getKey();
+            LAST_USED.remove(key);
+            Identifier id = TEXTURE_CACHE.remove(key);
+            IMAGE_CACHE.remove(key);
+            if (id != null) {
+                try { textureManager.release(id); } catch (Exception ignored) {}
+            }
+            expired++;
+        }
+
+        if (expired > 0) {
+            VisualHealth.LOGGER.debug("Expired {} idle texture cache entries", expired);
+        }
+        return now;
     }
 
     public static void clearEntityTiers(int entityId, int minTier, int maxTier) {
@@ -413,6 +469,7 @@ public class WoundTextureGenerator {
         for (String key : keysToRemove) {
             Identifier loc = TEXTURE_CACHE.remove(key);
             IMAGE_CACHE.remove(key);
+            LAST_USED.remove(key);
             if (loc != null) {
                 try { textureManager.release(loc); } catch (Exception ignored) {}
             }
@@ -452,6 +509,7 @@ public class WoundTextureGenerator {
 
         TEXTURE_CACHE.clear();
         IMAGE_CACHE.clear();
+        LAST_USED.clear();
 
         AlphaMaskCache.clearAllCaches();
 
@@ -470,6 +528,7 @@ public class WoundTextureGenerator {
 
         TEXTURE_CACHE.clear();
         IMAGE_CACHE.clear();
+        LAST_USED.clear();
 
         if (cacheSize > 0) {
             VisualHealth.LOGGER.info("Cleared {} texture cache entries on config change", cacheSize);
