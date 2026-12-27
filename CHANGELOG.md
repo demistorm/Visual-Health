@@ -2,16 +2,19 @@
 #### Fixes:
 - Removed unnecessary startup logs during registration
 - Damage now renders on armor as well (1.20.1/1.21.1). If you want to revert this change, add "armor" to the new Texture Filter Overrides menu/config
+- Improved batching and removed redundant calls increasing performance with a large number of wounded entities by 1.5-3x (1.20.1/1.21.1)
 #### Additions:
 - Added a **Texture Filter Overrides** config to the new additional options screen that allows manually specifying certain textures to be excluded/included from damage or not. An example with elytra textures disabled from damage is included in the default config
 - Updated icon!
 - New **Damage Type Overrides** screen (in Additional Options) which allows customizing what wound type uses what damage texture. Make everything show the axe damage texture if you want!
 - Damage opacity can now be configured per-entity in the Entity Overrides menu
 - New **Additional Options** screen is available from the Extras screen or the new search button in the top right
+- **Performance Mode** is a new setting, on by default, that generates a small pool (configurable in "Performance Mode Variants" on the Additional Options screen) of wounded textures per entity type, instead of generating a fully unique one per entity. Basically better caching for mobs hit with the same weapons with the tradeoff of slightly less visual variance. 1.5-2.0x performance increase with a large number of wounded entities on screen in my tests (all versions). It is recommended to keep this on and increase variant count if you want more visual variety
 #### Other Changes:
 - Updated icon with a bit more color/contrast :)
 - Moved the project codebase over to [Stonecutter](https://stonecutter.kikugie.dev/) now to make porting/mod updates more straightforward
 - Moved the main damage color option into Extras screen
+- Unused cached textures are now cleared after ~2mins 
 
 ## Version 2.0.5 (1.21.11+)
 - Fixes ETF emissive texture compat
