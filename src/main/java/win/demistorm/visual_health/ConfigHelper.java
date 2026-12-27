@@ -38,8 +38,8 @@ public final class ConfigHelper {
         public boolean drawOnOptifineEmissives = false;
         public boolean playerSampledDamage = false;
         public DamageColor damageColor = DamageColor.RED;
-        public boolean performanceMode = false;
-        public int performanceVariants = 1;
+        public boolean performanceMode = true;
+        public int performanceVariants = 3;
 
         public Map<String, String> colorOverrides = defaultOverrides();
         public Map<String, String> damageTypeOverrides = DamageTypeOverrides.defaults();
