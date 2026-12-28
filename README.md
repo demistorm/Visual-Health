@@ -47,13 +47,23 @@ Should work with modded mobs, as long as they use standard Minecraft rendering m
 - Passive mob damage (defaults to true, whether to show damage on passive mobs or not, things like cows, pigs, polar bears, etc)
 - Villager damage (defaults to false, only can be enabled if passive mob damage is true)
 - Custom player and entity-specific damage color overrides! Input any hex color with the CUSTOM setting in the 
-config screen (also has EMISSVE and DISABLED options)
-- And more! (check out the "Extras" screen in the config menu!)
+config screen (also has EMISSVE and DISABLED options). *(2.1.0+) Entity Overrides support entity types, tags, names, and UUIDs of specific players/entities along with the use of \*wildcards!* 
+- And more! (check out the "Extras" and "Additional Options" screens in the config menu!)
 
 *Mod Menu is required on Fabric to change settings in-game.*
 
-## Actively Supported Versions
-**1.20.1, 1.21.1, 1.21.10, 1.21.11, 26.1+**
+---
+
+## Compat
+Visual Health does a lot of work to swap textures from mobs before the render that you see. If you have any issues with the mods listed here or with another one, feel free to create a Github issue or reach out on Discord (no promises of a fix but I generally try).
+
+VH includes specific compatability for: **Iris, ImmediatelyFast, Physics Mod (by Haubna), Corpse, and Sable Ragdolls** with planned compat for additional mods coming in later updates.
+
+In the future, I will also add an API allowing other mods to register their own damage types and textures. More on that when it is added :)
+
+---
 
 ## Contact
 For any questions/issues/ideas, feel free to contact me on [Discord](https://discord.gg/7uttzPbTGq) or [Matrix](https://matrix.to/#/#stormcommunity:matrix.org) :)
+
+I also just wanted to give a quick thanks to all that have supported me on Ko-fi and the awesome members testing new updates and giving feedback in [Discord](https://discord.gg/7uttzPbTGq)!
