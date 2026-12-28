@@ -108,9 +108,68 @@ stonecutter {
         replace ".drawString(", ".text("
     }
 
-    // GpuTextureView moved to the renderpearl api
+    // GUI extraction dropped the mouse and partial tick arguments in 26.4
+    // (full authored spans, a longer span shadows the shorter 26.2 rules on every node so each era needs a target)
+    replacements.string(current.parsed >= "26.2" && current.parsed < "26.4") {
+        replace "public void render(GuiGraphics context, int mouseX, int mouseY, float delta)",
+                "public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta)"
+        replace "public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta)",
+                "public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta)"
+        replace ".render(context, mouseX, mouseY, delta)", ".extractRenderState(context, mouseX, mouseY, delta)"
+        replace ".render(graphics, mouseX, mouseY, delta)", ".extractRenderState(graphics, mouseX, mouseY, delta)"
+        replace "public void renderContent(GuiGraphics context, int mouseX, int mouseY, boolean hovered, float tickDelta)",
+                "public void extractContent(GuiGraphicsExtractor context, int mouseX, int mouseY, boolean hovered, float tickDelta)"
+        replace ".render(context, mouseX, mouseY, tickDelta)", ".extractRenderState(context, mouseX, mouseY, tickDelta)"
+        replace "renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta)",
+                "extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta)"
+    }
+
+    replacements.string(current.parsed >= "26.4") {
+        replace "public void render(GuiGraphics context, int mouseX, int mouseY, float delta)",
+                "public void extractRenderState(GuiGraphicsExtractor context)"
+        replace "public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta)",
+                "public void extractRenderState(GuiGraphicsExtractor graphics)"
+        replace ".render(context, mouseX, mouseY, delta)", ".extractRenderState(context)"
+        replace ".render(graphics, mouseX, mouseY, delta)", ".extractRenderState(graphics)"
+        replace "public void renderContent(GuiGraphics context, int mouseX, int mouseY, boolean hovered, float tickDelta)",
+                "public void extractContent(GuiGraphicsExtractor context, boolean hovered)"
+        replace ".render(context, mouseX, mouseY, tickDelta)", ".extractRenderState(context)"
+        replace "renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta)",
+                "extractWidgetRenderState(GuiGraphicsExtractor graphics)"
+        // Mouse position and partial tick moved onto the extractor (list rows read them there)
+        replace "getHeight(), mouseX, mouseY, tickDelta);", "getHeight(), context.mouseX(), context.mouseY(), context.partialTicks());"
+    }
+
+    // Narration priority takes the trigger
+    replacements.string(current.parsed >= "26.4") {
+        replace "narrationPriority() {", "narrationPriority(NarrationTrigger narrationTrigger) {"
+    }
+
+    // GuiGraphicsExtractor takes GuiPipeline in place of RenderPipeline
+    replacements.string(current.parsed >= "26.4") {
+        replace "blitSprite(RenderPipelines.GUI_TEXTURED, ", "blitSprite(GuiPipeline.TEXTURED, "
+        replace "import net.minecraft.client.renderer.RenderPipelines;", "import net.minecraft.client.gui.GuiPipeline;"
+    }
+
+    // Mth.clamp is gone, Math.clamp has the same shapes
+    replacements.string(current.parsed >= "26.4") {
+        replace "Mth.clamp(", "Math.clamp("
+    }
+
+    // Texture handles expose the view through textureView()
+    replacements.string(current.parsed >= "26.4") {
+        replace ".getTexture(composited).getTextureView()", ".getTexture(composited).textureView()"
+    }
+
+    // GpuTextureView and GpuSampler moved to the renderpearl api
     replacements.string(current.parsed >= "26.3") {
         replace "com.mojang.blaze3d.textures.GpuTextureView", "com.mojang.renderpearl.api.textures.GpuTextureView"
+        replace "import com.mojang.blaze3d.textures.GpuSampler;", "import com.mojang.renderpearl.api.textures.GpuSampler;"
+    }
+
+    // Skin downloads live in the assets folder since 26.1
+    replacements.string(current.parsed >= "26.2") {
+        replace '.resolve("skins")', '.resolve("assets").resolve("skins")'
     }
 
     // submitModel dropped its trailing outline model parameter

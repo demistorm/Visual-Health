@@ -2,12 +2,37 @@ package win.demistorm.visual_health.client.texture;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 import win.demistorm.visual_health.VisualHealth;
 
 public final class GameTextures {
 
     private GameTextures() {
+    }
+
+    // Register image (DynamicTexture closes it with the texture)
+    public static void register(ResourceLocation dynamicTextureId, NativeImage canvas) {
+        DynamicTexture texture = new DynamicTexture(dynamicTextureId::toString, canvas);
+        Minecraft.getInstance().getTextureManager().register(dynamicTextureId, texture);
+    }
+
+    public static void release(ResourceLocation dynamicTextureId) {
+        Minecraft.getInstance().getTextureManager().release(dynamicTextureId);
+    }
+
+    // Pixels of a texture another mod uploaded at runtime (null when the game saved none)
+    @Nullable
+    public static NativeImage getPixels(ResourceLocation textureId) {
+        if (Minecraft.getInstance().getTextureManager().getTexture(textureId, null) instanceof DynamicTexture dynamicTexture) {
+            return dynamicTexture.getPixels();
+        }
+        return null;
+    }
+
+    // DynamicTexture holds pixels
+    public static void forgetPixels() {
     }
 
     // Animated textures handling

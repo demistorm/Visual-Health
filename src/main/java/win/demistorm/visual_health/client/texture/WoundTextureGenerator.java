@@ -3,7 +3,6 @@ package win.demistorm.visual_health.client.texture;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
@@ -390,11 +389,8 @@ public class WoundTextureGenerator {
             AlphaMaskCache.applyAlphaMaskToTexture(canvas, alphaMask, originalImage);
         }
 
-        var textureManager = Minecraft.getInstance().getTextureManager();
         Identifier dynamicTextureId = Identifier.fromNamespaceAndPath("visualhealth", dynamicTexturePath);
-
-        DynamicTexture texture = new DynamicTexture(dynamicTextureId::toString, canvas);
-        textureManager.register(dynamicTextureId, texture);
+        GameTextures.register(dynamicTextureId, canvas);
 
         cacheResult(cacheKey, dynamicTextureId, canvas);
 
@@ -431,7 +427,6 @@ public class WoundTextureGenerator {
         if (now - lastExpiry < EXPIRY_INTERVAL_TICKS) return now;
         lastExpiry = now;
 
-        var textureManager = client.getTextureManager();
         int expired = 0;
         for (Map.Entry<String, Long> entry : LAST_USED.entrySet()) {
             if (now - entry.getValue() < IDLE_TICKS) continue;
@@ -441,7 +436,7 @@ public class WoundTextureGenerator {
             Identifier id = TEXTURE_CACHE.remove(key);
             IMAGE_CACHE.remove(key);
             if (id != null) {
-                try { textureManager.release(id); } catch (Exception ignored) {}
+                try { GameTextures.release(id); } catch (Exception ignored) {}
             }
             expired++;
         }
@@ -464,14 +459,13 @@ public class WoundTextureGenerator {
             }
         }
 
-        var textureManager = Minecraft.getInstance().getTextureManager();
         int cleared = 0;
         for (String key : keysToRemove) {
             Identifier loc = TEXTURE_CACHE.remove(key);
             IMAGE_CACHE.remove(key);
             LAST_USED.remove(key);
             if (loc != null) {
-                try { textureManager.release(loc); } catch (Exception ignored) {}
+                try { GameTextures.release(loc); } catch (Exception ignored) {}
             }
             cleared++;
         }
@@ -502,9 +496,8 @@ public class WoundTextureGenerator {
     public static void clearAllCaches() {
         int cacheSize = TEXTURE_CACHE.size();
 
-        var textureManager = Minecraft.getInstance().getTextureManager();
         for (Identifier loc : TEXTURE_CACHE.values()) {
-            try { textureManager.release(loc); } catch (Exception ignored) {}
+            try { GameTextures.release(loc); } catch (Exception ignored) {}
         }
 
         TEXTURE_CACHE.clear();
@@ -521,9 +514,8 @@ public class WoundTextureGenerator {
     public static void clearTextureCaches() {
         int cacheSize = TEXTURE_CACHE.size();
 
-        var textureManager = Minecraft.getInstance().getTextureManager();
         for (Identifier loc : TEXTURE_CACHE.values()) {
-            try { textureManager.release(loc); } catch (Exception ignored) {}
+            try { GameTextures.release(loc); } catch (Exception ignored) {}
         }
 
         TEXTURE_CACHE.clear();

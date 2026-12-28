@@ -11,7 +11,8 @@
     "LivingEntityRendererMixin",
     "ModelFeatureRendererMixin",
     "EnderDragonRendererMixin",
-    "RenderTypesMixin"
+    "RenderTypesMixin",
+    "TextureResourcesMixin"
   ],
   "server": [
   ],

@@ -2,12 +2,12 @@ package win.demistorm.visual_health.client.texture;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 //? if <1.21.2 {
 /*import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.HttpTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
@@ -123,8 +123,7 @@ public final class SkinTextureReader {
 
         if (!textureId.getNamespace().equals("visualhealth")) {
             try {
-                AbstractTexture tex = Minecraft.getInstance().getTextureManager().getTexture(textureId);
-                if (tex instanceof DynamicTexture dynamicTexture && dynamicTexture.getPixels() != null) {
+                if (GameTextures.getPixels(textureId) != null) {
                     return true;
                 }
             } catch (Exception ignored) {
@@ -244,14 +243,11 @@ public final class SkinTextureReader {
         return readFromGLTexture(textureId, tex);
         *///?} else {
         try {
-            AbstractTexture tex = Minecraft.getInstance().getTextureManager().getTexture(textureId);
-            if (tex instanceof DynamicTexture dynamicTexture) {
-                NativeImage pixels = dynamicTexture.getPixels();
-                if (pixels != null) {
-                    VisualHealth.LOGGER.debug("Read texture from DynamicTexture: {} ({}x{})",
-                            textureId, pixels.getWidth(), pixels.getHeight());
-                    return copyImage(pixels);
-                }
+            NativeImage pixels = GameTextures.getPixels(textureId);
+            if (pixels != null) {
+                VisualHealth.LOGGER.debug("Read texture from registered upload: {} ({}x{})",
+                        textureId, pixels.getWidth(), pixels.getHeight());
+                return copyImage(pixels);
             }
         } catch (Exception ignored) {
         }
@@ -265,6 +261,10 @@ public final class SkinTextureReader {
                     if (Files.isRegularFile(skinFile)) {
                         try (InputStream is = Files.newInputStream(skinFile)) {
                             NativeImage image = NativeImage.read(is);
+                            if (image.getWidth() == 64 && image.getHeight() == 32) {
+                                image.close();
+                                return null;
+                            }
                             VisualHealth.LOGGER.debug("Read player skin from disk cache: {} ({}x{})",
                                     skinFile.getFileName(), image.getWidth(), image.getHeight());
                             return image;
@@ -376,6 +376,8 @@ public final class SkinTextureReader {
         int failedSize = RETRY_FAILED.size();
         RETRY_SCHEDULE.clear();
         RETRY_FAILED.clear();
+
+        GameTextures.forgetPixels();
 
         if (cacheSize > 0 || failedSize > 0) {
             VisualHealth.LOGGER.info("Cleared {} skin texture cache entries, {} retry failed textures",
