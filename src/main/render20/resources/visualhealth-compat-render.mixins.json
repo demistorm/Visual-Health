@@ -8,6 +8,8 @@
   ],
   "client": [
     "CompatBufferSourceMixin",
+    "CompatSableMobRagdollMixin",
+    "CompatSablePlayerRagdollMixin",
     "PhysicsTextureHelperMixin"
   ],
   "server": [

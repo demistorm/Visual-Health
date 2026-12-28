@@ -8,6 +8,7 @@ import net.minecraft.world.entity.LivingEntity;
 import win.demistorm.visual_health.VisualHealth;
 import win.demistorm.visual_health.client.DamageRenderCheck;
 import win.demistorm.visual_health.client.compat.CorpseCompat;
+import win.demistorm.visual_health.client.compat.RagdollCompat;
 import win.demistorm.visual_health.client.damagestate.EntityHealthTracker;
 import win.demistorm.visual_health.client.texture.TextureLocator;
 
@@ -18,6 +19,9 @@ public final class BufferSourceSwapHelper {
     public static RenderType swapTexture(RenderType renderType) {
         RenderType corpseResult = handleCorpseTexture(renderType);
         if (corpseResult != null) return corpseResult;
+
+        RenderType ragdollResult = handleRagdollTexture(renderType);
+        if (ragdollResult != null) return ragdollResult;
 
         LivingEntity entity = EntityHealthTracker.getCurrentRenderEntity();
         if (entity == null) return renderType;
@@ -50,6 +54,19 @@ public final class BufferSourceSwapHelper {
         if (texture == null) return null;
 
         ResourceLocation replacement = CorpseCompat.swapCorpseTexture(texture);
+        if (replacement == null) return null;
+
+        return RenderTypeHelper.createWithTexture(renderType, texture, replacement);
+    }
+
+    private static RenderType handleRagdollTexture(RenderType renderType) {
+        if (!RagdollCompat.isActive()) return null;
+        if (RenderTypeHelper.shouldSkipRenderType(renderType)) return null;
+
+        ResourceLocation texture = RenderTypeHelper.extractTexture(renderType);
+        if (texture == null) return null;
+
+        ResourceLocation replacement = RagdollCompat.swapTexture(texture);
         if (replacement == null) return null;
 
         return RenderTypeHelper.createWithTexture(renderType, texture, replacement);

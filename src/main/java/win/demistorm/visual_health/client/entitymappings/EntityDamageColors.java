@@ -98,6 +98,10 @@ public class EntityDamageColors {
         return userOverrides.resolve(entityType, uuid) == DISABLED;
     }
 
+    public static boolean isDisabled(EntityType<?> entityType, UUID uuid, String name) {
+        return userOverrides.resolve(entityType, uuid, name) == DISABLED;
+    }
+
     public static DamageOverride getOverride(LivingEntity entity) {
         DamageOverride user = userOverrides.resolve(entity);
         if (user != null && user != DISABLED) return user;
@@ -106,6 +110,12 @@ public class EntityDamageColors {
 
     public static DamageOverride getOverride(EntityType<?> entityType, UUID uuid) {
         DamageOverride user = userOverrides.resolve(entityType, uuid);
+        if (user != null && user != DISABLED) return user;
+        return OVERRIDE_MAP.get(entityType);
+    }
+
+    public static DamageOverride getOverride(EntityType<?> entityType, UUID uuid, String name) {
+        DamageOverride user = userOverrides.resolve(entityType, uuid, name);
         if (user != null && user != DISABLED) return user;
         return OVERRIDE_MAP.get(entityType);
     }

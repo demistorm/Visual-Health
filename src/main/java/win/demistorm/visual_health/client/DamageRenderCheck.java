@@ -2,11 +2,9 @@ package win.demistorm.visual_health.client;
 
 import net.minecraft.client.Minecraft;
 
-//? if <26.2 {
 import net.minecraft.world.entity.EntityType;
-//?} else {
-/*import net.minecraft.world.entity.EntityTypes;
-*///?}
+//? if >=26.2
+//import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.npc.villager.AbstractVillager;
@@ -42,13 +40,8 @@ public final class DamageRenderCheck {
         }
 
         if (set.contains(DamageCheck.CONFIG)) {
-            PlayerDamage playerDamage = ConfigHelper.INSTANCE.playerDamage;
-            if (entity instanceof Player) return playerDamage != PlayerDamage.OFF;
-            if (playerDamage == PlayerDamage.ONLY) return false;
-            MobCategory category = entity.getType().getCategory();
-            boolean isMonster = category == MobCategory.MONSTER;
-            if (!isMonster && !ConfigHelper.INSTANCE.damagePassiveMobs) return false;
-            if (entity instanceof AbstractVillager && !ConfigHelper.INSTANCE.damageVillagers) return false;
+            if (entity instanceof Player) return playersTakeDamage();
+            if (!configAllows(entity.getType(), entity instanceof AbstractVillager)) return false;
         }
 
         if (set.contains(DamageCheck.INVISIBLE) && entity.isInvisible()) {
@@ -58,8 +51,20 @@ public final class DamageRenderCheck {
         return true;
     }
 
+    public static boolean playersTakeDamage() {
+        return ConfigHelper.INSTANCE.playerDamage != PlayerDamage.OFF;
+    }
+
+    public static boolean configAllows(EntityType<?> type, boolean villager) {
+        if (ConfigHelper.INSTANCE.playerDamage == PlayerDamage.ONLY) return false;
+        boolean isMonster = type.getCategory() == MobCategory.MONSTER;
+        if (!isMonster && !ConfigHelper.INSTANCE.damagePassiveMobs) return false;
+        if (villager && !ConfigHelper.INSTANCE.damageVillagers) return false;
+        return true;
+    }
+
     public static boolean shouldRenderCorpseDamage() {
-        if (ConfigHelper.INSTANCE.playerDamage == PlayerDamage.OFF) return false;
+        if (!playersTakeDamage()) return false;
         return !EntityDamageColors.isDisabled(EntityType.PLAYER, CorpseCompat.activeCorpseUUID());
     }
 

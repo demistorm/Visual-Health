@@ -103,7 +103,7 @@ tasks.withType(JavaCompile).configureEach {
 
 // Stubs for compile time only
 jar {
-    exclude "net/diebuddies/**", "net/irisshaders/**", "net/raphimc/**"
+    exclude "net/diebuddies/**", "net/irisshaders/**", "net/raphimc/**", "dev/leo/**"
 }
 
 // Hide generated sources and run folders from IDEA search, this only fires during a sync

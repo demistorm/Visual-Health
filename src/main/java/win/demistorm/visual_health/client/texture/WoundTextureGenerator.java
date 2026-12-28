@@ -287,7 +287,7 @@ public class WoundTextureGenerator {
         return "t" + typeId + "_v" + Math.floorMod(uuidHash, Math.max(1, variants)) + look;
     }
 
-    private static DamageType[] buildDamageTypesFromTracker(int entityId, int damageTier) {
+    public static DamageType[] buildDamageTypesFromTracker(int entityId, int damageTier) {
         DamageType[] types = new DamageType[damageTier];
         for (int tier = 0; tier < damageTier; tier++) {
             types[tier] = EntityHealthTracker.getDamageTypeForTier(entityId, tier + 1);

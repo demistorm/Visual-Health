@@ -188,4 +188,10 @@ stonecutter {
         replace "renderToBuffer(poseStack, vertexConsumer, finalPackedLight, overlay)", "renderToBuffer(poseStack, vertexConsumer, finalPackedLight, overlay, 1.0f, 1.0f, 1.0f, 1.0f)"
         replace "renderToBuffer(poseStack, vertexConsumer, packedLight, overlay)", "renderToBuffer(poseStack, vertexConsumer, packedLight, overlay, 1.0f, 1.0f, 1.0f, 1.0f)"
     }
+
+    // Component json parsing takes the registry lookup from 1.20.5 on
+    replacements.string(current.parsed <= "1.20.1") {
+        include "**/SableCompat.java"
+        replace "Component.Serializer.fromJson(nameJson, level.registryAccess())", "Component.Serializer.fromJson(nameJson)"
+    }
 }

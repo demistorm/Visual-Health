@@ -19,6 +19,8 @@ public class VisualHealthMixinConfigPlugin implements IMixinConfigPlugin {
     // Physics or Compat mixins hook into optional mods
     private static final Map<String, String> COMPAT_NAMES = Map.of(
             "CompatBufferSourceMixin", "Iris/ImmediatelyFast",
+            "CompatSableMobRagdollMixin", "Sable Ragdolls",
+            "CompatSablePlayerRagdollMixin", "Sable Ragdolls",
             "PhysicsModCompatMixin", "Physics Mod",
             "PhysicsTextureHelperMixin", "Physics Mod"
     );

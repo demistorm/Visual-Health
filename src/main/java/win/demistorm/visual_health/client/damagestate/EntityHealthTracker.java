@@ -15,6 +15,7 @@ import win.demistorm.visual_health.client.entitymappings.DamageTypeOverrides;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class EntityHealthTracker {
@@ -30,6 +31,7 @@ public final class EntityHealthTracker {
     private static final Map<Integer, Integer> ENTITY_DAMAGE_TIERS = new ConcurrentHashMap<>();
     private static final Map<Integer, Map<Integer, DamageType>> ENTITY_TIER_DAMAGE_TYPES = new ConcurrentHashMap<>();
     private static final Map<Integer, Float> PREVIOUS_HEALTH = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> ENTITY_IDS_BY_UUID = new ConcurrentHashMap<>();
 
     private static final Set<EntityType<?>> DISABLED_ENTITIES = Set.of(
             EntityType.IRON_GOLEM,
@@ -44,6 +46,12 @@ public final class EntityHealthTracker {
     public static void updateEntityDamageTier(LivingEntity entity) {
         if (entity == null) {
             return;
+        }
+
+        int entityId = entity.getId();
+        Integer knownId = ENTITY_IDS_BY_UUID.get(entity.getUUID());
+        if (knownId == null || knownId != entityId) {
+            ENTITY_IDS_BY_UUID.put(entity.getUUID(), entityId);
         }
 
         if (DISABLED_ENTITIES.contains(entity.getType())) {
@@ -89,6 +97,11 @@ public final class EntityHealthTracker {
 
     public static int getDamageTier(int entityId) {
         return ENTITY_DAMAGE_TIERS.getOrDefault(entityId, 0);
+    }
+
+    public static int entityId(UUID uuid) {
+        Integer id = ENTITY_IDS_BY_UUID.get(uuid);
+        return id != null ? id : -1;
     }
 
     private static int calculateDamageTier(LivingEntity entity) {
@@ -172,6 +185,7 @@ public final class EntityHealthTracker {
         ENTITY_DAMAGE_TIERS.clear();
         ENTITY_TIER_DAMAGE_TYPES.clear();
         PREVIOUS_HEALTH.clear();
+        ENTITY_IDS_BY_UUID.clear();
 
         if (tierCount > 0 || damageTypeCount > 0) {
             VisualHealth.LOGGER.info("Cleared {} entity tier mappings and {} damage type mappings on resource reload",

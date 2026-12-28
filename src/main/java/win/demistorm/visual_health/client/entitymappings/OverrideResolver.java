@@ -50,7 +50,7 @@ final class OverrideResolver {
         return resolve(type, uuid, null);
     }
 
-    private DamageOverride resolve(EntityType<?> type, UUID uuid, String name) {
+    DamageOverride resolve(EntityType<?> type, UUID uuid, String name) {
         DamageOverride hit;
         if (uuid != null && !uuids.isEmpty()) {
             hit = uuids.get(uuid);

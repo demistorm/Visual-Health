@@ -18,11 +18,15 @@ public final class TintCalculator {
     public static final int FALLBACK_BRUISE_COLOR = TintUtils.argb(0xFF, 0x50, 0x3F, 0x36);
 
     public static int getTintForDamageType(DamageType damageType, LivingEntity entity) {
+        return getTintForDamageType(damageType, getWeaponTint(entity));
+    }
+
+    public static int getTintForDamageType(DamageType damageType, int weaponTint) {
         if (damageType == DamageType.GENERIC) {
-            return TintUtils.blendColors(getWeaponTint(entity), BRUISE_BROWN, BRUISE_BLEND_RATIO);
+            return TintUtils.blendColors(weaponTint, BRUISE_BROWN, BRUISE_BLEND_RATIO);
         }
 
-        return getWeaponTint(entity);
+        return weaponTint;
     }
 
     public static int getWeaponTint(LivingEntity entity) {
@@ -35,6 +39,18 @@ public final class TintCalculator {
             return SkinColorSampler.getSampledTint(entity);
         }
 
+        return configTint();
+    }
+
+    public static int getWeaponTint(EntityDamageColors.DamageOverride override) {
+        if (override != null) {
+            return override.tintColor();
+        }
+
+        return configTint();
+    }
+
+    public static int configTint() {
         return switch (ConfigHelper.INSTANCE.damageColor) {
             case RED -> TintUtils.argb(0xFF, 0x9F, 0x00, 0x00);
             case BLACK -> 0xFF000000;
