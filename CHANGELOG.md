@@ -10,6 +10,7 @@
 - Damage opacity can now be configured per-entity in the Entity Overrides menu
 - New **Additional Options** screen is available from the Extras screen or the new search button in the top right
 - **Performance Mode** is a new setting, on by default, that generates a small pool (configurable in "Performance Mode Variants" on the Additional Options screen) of wounded textures per entity type, instead of generating a fully unique one per entity. Basically better caching for mobs hit with the same weapons with the tradeoff of slightly less visual variance. 1.5-2.0x performance increase with a large number of wounded entities on screen in my tests (all versions). It is recommended to keep this on and increase variant count if you want more visual variety
+- Experimentally added support for **Sable Ragdolls/Reactions/Corpse** on NeoForge 1.21.1. I don't play with these regularly so please let me know if you have any issues!
 #### Other Changes:
 - Updated icon with a bit more color/contrast :)
 - Moved the project codebase over to [Stonecutter](https://stonecutter.kikugie.dev/) now to make porting/mod updates more straightforward
