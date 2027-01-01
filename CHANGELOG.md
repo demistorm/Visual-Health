@@ -1,3 +1,6 @@
+### Version 2.1.0-Hotfix (1.20.1)
+- Fixes ImmediatelyFast compat mixin on Forge failing causing no wounds to render in-game
+
 ## Version 2.1.0
 #### Fixes:
 - Removed unnecessary startup logs during registration
