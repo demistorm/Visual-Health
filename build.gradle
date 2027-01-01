@@ -49,6 +49,13 @@ def processAw = tasks.register("processAccessWidener") {
 loom {
     silentMojangMappingsLicense()
     accessWidenerPath = processedAw
+
+    if ("forge" in platforms) {
+        mixin {
+            useLegacyMixinAp.set(true)
+            defaultRefmapName.set("visualhealth.refmap.json")
+        }
+    }
 }
 
 tasks.matching { it.name in ["validateAccessWidener", "remapSourcesJar"] }.configureEach {

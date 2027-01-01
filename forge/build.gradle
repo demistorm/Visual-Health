@@ -49,6 +49,7 @@ architectury {
 def awSource = rootProject.file("src/main/resources/visualhealth.accesswidener")
 def processedAw = stonecutter.process(awSource, "build/processed/visualhealth.accesswidener")
 // Mixin configs ship from common resources
+def refmapName = "visualhealth.refmap.json"
 def mixinsSources = [
         ["src/main/resources/visualhealth.mixins.json", "visualhealth.mixins.json"],
         ["src/main/${backend}/resources/visualhealth-render.mixins.json", "visualhealth-render.mixins.json"],
@@ -68,7 +69,11 @@ def processMixins = tasks.register("processMixinConfig") {
     outputs.files(mixinsSources.collect { file("build/processed/${it[1]}") })
     doLast {
         mixinsSources.each { source, name ->
+            def processed = file("build/processed/${name}")
             stonecutter.process(rootProject.file(source), "build/processed/${name}")
+            def json = new groovy.json.JsonSlurper().parse(processed)
+            json.refmap = refmapName
+            processed.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(json))
         }
     }
 }
@@ -83,6 +88,11 @@ tasks.matching { it.name == "processResources" }.configureEach {
 loom {
     silentMojangMappingsLicense()
     accessWidenerPath = processedAw
+
+    mixin {
+        useLegacyMixinAp.set(true)
+        defaultRefmapName.set(refmapName)
+    }
 
     forge {
         mixinConfig "visualhealth.mixins.json"
